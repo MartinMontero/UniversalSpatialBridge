@@ -1,0 +1,92 @@
+# Model and ML-dependency registry.
+#
+# Every model checkpoint, model source repository or ML package that the code
+# references must have an entry here. `compliance/check_models.py` runs in CI and:
+#   - fails on any reference that matches a `denied` entry,
+#   - fails on any Hugging Face model id or git submodule that has no entry,
+#   - warns on `pending` entries (and fails on them with --strict, for release builds),
+#   - passes `approved` entries.
+#
+# `match` is a list of case-insensitive regular expressions tested against each
+# reference found (Hugging Face ids, submodule URLs) and, for denied entries, against
+# the text of every scanned file.
+#
+# `checked` records what was actually verified and when. Do not mark an entry
+# `approved` unless both the code license and the weights license were read at the
+# source.
+
+# ---------------------------------------------------------------- approved
+
+[[entry]]
+name = "RF-DETR-Seg (Nano through 2XLarge), rfdetr package"
+status = "approved"
+use = "Interactive tap refinement"
+license = "Apache-2.0 (code and every RF-DETR-Seg size)"
+match = ['^roboflow/rf-detr$', 'github\.com/roboflow/rf-detr(\.git)?$']
+checked = "2026-12-13: LICENSE and README license table at github.com/roboflow/rf-detr@32096a7. Seg models of all sizes are Apache-2.0. The separate rfdetr[plus] extras are NOT covered; see the denied entry."
+
+[[entry]]
+name = "VTracer"
+status = "approved"
+use = "Tier 3a local raster-to-SVG (Rust crate in the desktop daemon)"
+license = "MIT OR Apache-2.0 (dual)"
+match = ['^visioncortex/vtracer$', 'github\.com/visioncortex/vtracer(\.git)?$']
+checked = "2026-12-13: LICENSE (MIT) at github.com/visioncortex/vtracer@8b1e340; Cargo.toml declares 'MIT OR Apache-2.0'."
+
+# ---------------------------------------------------------------- pending
+
+[[entry]]
+name = "BiRefNet / BiRefNet-matting / BiRefNet_HR / BiRefNet_dynamic"
+status = "pending"
+use = "Tier 2 cloud HD matting"
+license = "Code MIT. Weights: not yet verified."
+match = ['^zhengpeng7/birefnet', 'github\.com/zhengpeng7/birefnet(\.git)?$']
+checked = "2026-12-13: code LICENSE is MIT at github.com/ZhengPeng7/BiRefNet@7982911. Hugging Face model cards for each checkpoint not yet read (huggingface.co was not reachable from the audit environment). Confirm each checkpoint's license and training-data terms before approving."
+
+[[entry]]
+name = "StarVector (1B, 8B im2svg)"
+status = "pending"
+use = "Tier 3b cloud semantic SVG"
+license = "Code Apache-2.0. Weights: not yet verified."
+match = ['^starvector/', 'github\.com/joanrod/star-vector(\.git)?$']
+checked = "2026-12-13: code LICENSE is Apache-2.0 at github.com/joanrod/star-vector@0e083c1. Weights are on Hugging Face (starvector/starvector-1b-im2svg, -8b-im2svg) and are built on StarCoder-family base models, whose license may carry use restrictions; not yet read."
+
+[[entry]]
+name = "Microsoft TRELLIS.2"
+status = "pending"
+use = "Tier 4 single-image to 3D"
+license = "Code and weights MIT, BUT its texture/rendering path depends on nvdiffrast and nvdiffrec (NVIDIA Source Code License, non-commercial)."
+match = ['^microsoft/trellis', 'github\.com/microsoft/trellis']
+checked = "2026-12-13: LICENSE MIT at github.com/microsoft/TRELLIS.2@75fbf01. README 'License' section states nvdiffrast and nvdiffrec are under their own licenses; nvdiffrast's LICENSE.txt (NVIDIA Source Code License, 1-Way Commercial) limits non-NVIDIA use to research or evaluation. Approve only once the production pipeline is shown to run without nvdiffrast/nvdiffrec, or a commercial license from NVIDIA is in place."
+
+# ---------------------------------------------------------------- denied
+
+[[entry]]
+name = "BRIA RMBG (1.x, 2.0)"
+status = "denied"
+reason = "Weights are CC BY-NC 4.0 (non-commercial) unless a commercial agreement is bought from BRIA. The BiRefNet README also notes these weights are non-commercial."
+match = ['briaai/', '\brmbg[-_]?[0-9]']
+
+[[entry]]
+name = "Ultralytics YOLO (v8, 11, 26 and later)"
+status = "denied"
+reason = "AGPL-3.0. Using it in a commercial product, including over a network, requires open-sourcing the product under AGPL-3.0 or buying an Ultralytics enterprise license."
+match = ['\bultralytics\b', '\byolo-?v?(8|11|26)']
+
+[[entry]]
+name = "Tencent Hunyuan3D"
+status = "denied"
+reason = "Tencent community license excludes the EU, UK and South Korea, which rules it out for a product sold there."
+match = ['hunyuan3d', 'tencent/hunyuan']
+
+[[entry]]
+name = "RF-DETR plus models (rfdetr[plus], rfdetr_plus)"
+status = "denied"
+reason = "Roboflow Platform Model License 1.0: commercial self-hosting needs a paid Roboflow Enterprise add-on. Use the Apache-2.0 RF-DETR-Seg models instead."
+match = ['rfdetr\[plus\]', 'rfdetr[_-]plus', 'rf-detr_plus']
+
+[[entry]]
+name = "NVIDIA nvdiffrast / nvdiffrec"
+status = "denied"
+reason = "NVIDIA Source Code License (1-Way Commercial): non-NVIDIA use limited to research or evaluation. Pulled in by TRELLIS.2's setup for rendering and PBR texture baking."
+match = ['nvdiffrast', 'nvdiffrec']

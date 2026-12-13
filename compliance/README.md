@@ -1,0 +1,49 @@
+# License compliance
+
+Three checks run in GitHub Actions on every pull request and every push to `main`
+(`.github/workflows/license-check.yml`). Any of them failing blocks the merge once
+branch protection requires the "License check" jobs.
+
+## 1. Package licenses (Syft + Grant)
+
+[Syft](https://github.com/anchore/syft) builds an SPDX software bill of materials
+(SBOM) for the whole repository: every npm, Cargo, Python, Swift, Gradle and other
+package it can find, with licenses looked up from the package registries when lockfiles
+don't carry them. [Grant](https://github.com/anchore/grant) then checks every package
+against `grant.yaml`. A license that isn't on the allow list, or a package with no
+detectable license, fails the job. The SBOM is uploaded as a build artifact
+(`sbom-spdx`) on every run.
+
+Both tools are pinned to exact versions and checksum-verified in the workflow. Grant is
+still pre-1.0 (0.8.0), so expect its config format to change on upgrade.
+
+## 2. Models and ML dependencies (`check_models.py`)
+
+Package scanners can't see model weights pulled from Hugging Face at runtime, which is
+where most of this project's license risk sits. `check_models.py` scans every tracked
+source file (not Markdown, not `docs/`) and `.gitmodules` and compares what it finds
+with `model-registry.toml`:
+
+- A match for a **denied** entry anywhere in a file fails. This covers dependency
+  lines, imports and URLs, e.g. `ultralytics`, `briaai/RMBG-2.0`, `rfdetr[plus]`,
+  `nvdiffrast`, `Hunyuan3D`.
+- A Hugging Face model id (in `from_pretrained(...)`, `hf_hub_download(...)`,
+  `repo_id=...`, or a `huggingface.co/...` URL) or a git submodule URL with **no entry**
+  fails.
+- A **pending** entry prints a warning. `--strict` turns pending into a failure; use it
+  for release builds.
+
+Run locally: `python3 compliance/check_models.py` and
+`python3 -m unittest discover -s compliance/tests`.
+
+To add a model: add an `[[entry]]` with the code license and the weights license as
+read at the source, and what you checked in `checked`. Only mark it `approved` when
+both have been read.
+
+## 3. New dependencies on pull requests (GitHub dependency review)
+
+`actions/dependency-review-action` compares the dependency manifests on the PR branch
+with `main` and fails if a newly added dependency has a license outside the same allow
+list, or a known high-severity vulnerability. It is free on public repositories. If
+the repository is made private, this job needs GitHub Advanced Security (paid) and
+should be removed or turned off; the other two checks keep working.
