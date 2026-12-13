@@ -1,0 +1,93 @@
+name: License check
+
+# Runs on every pull request and on pushes to main.
+# 1. Builds an SPDX software bill of materials (SBOM) for the whole repository with
+#    Syft and checks every package's license against compliance/grant.yaml with Grant.
+# 2. Checks model checkpoints, ML source repos and submodules against
+#    compliance/model-registry.toml.
+# 3. On pull requests, GitHub's dependency review blocks newly added dependencies
+#    with licenses outside the same allow list.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SYFT_VERSION: "1.57.2"
+  SYFT_SHA256: "ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b"
+  GRANT_VERSION: "0.8.0"
+  GRANT_SHA256: "d0e545dd4ce42566c1a0fc97c355777a4ad0375f67508359ade40d1d80a11074"
+
+jobs:
+  sbom-and-licenses:
+    name: SBOM and package licenses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Syft and Grant (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o syft.tgz "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o grant.tgz "https://github.com/anchore/grant/releases/download/v${GRANT_VERSION}/grant_${GRANT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  syft.tgz"  | sha256sum -c -
+          echo "${GRANT_SHA256}  grant.tgz" | sha256sum -c -
+          tar xzf syft.tgz -C bin syft
+          tar xzf grant.tgz -C bin grant
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Generate SPDX SBOM
+        env:
+          SYFT_CHECK_FOR_APP_UPDATE: "false"
+          # Look up licenses from the package registries when lockfiles don't carry them.
+          SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: "true"
+          SYFT_PYTHON_SEARCH_REMOTE_LICENSES: "true"
+          SYFT_GOLANG_SEARCH_REMOTE_LICENSES: "true"
+        run: syft dir:. --exclude './.git/**' -o spdx-json=sbom.spdx.json -o table
+
+      - name: Check licenses against policy
+        run: grant check sbom.spdx.json -c compliance/grant.yaml
+
+      - name: Upload SBOM
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-spdx
+          path: sbom.spdx.json
+          if-no-files-found: ignore
+
+  model-registry:
+    name: Model and ML-dependency registry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Unit tests for the checker
+        run: python -m unittest discover -s compliance/tests -v
+      - name: Check model references
+        run: python compliance/check_models.py
+
+  dependency-review:
+    name: Dependency review (new dependencies)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          allow-licenses: >-
+            MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib,
+            BSL-1.0, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, Python-2.0,
+            PSF-2.0, HPND
