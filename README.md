@@ -28,3 +28,7 @@ The 2020 research prototype it started from is archived in
 Every pull request runs a license check: an SPDX software bill of materials with a
 license allow list, a registry of approved and denied ML models, and GitHub's review
 of newly added dependencies. See `compliance/README.md`.
+
+## License
+
+MIT. See `LICENSE`. Third-party notices are in `THIRD_PARTY_NOTICES.md`.

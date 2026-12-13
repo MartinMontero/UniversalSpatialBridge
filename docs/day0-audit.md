@@ -113,9 +113,14 @@ The registry denies the plus extras.
 - Automatic license check (`.github/workflows/license-check.yml`), described in
   `compliance/README.md`.
 
-## 6. Deliberately not done
+## 6. Decisions (Martin, 2026-12-13)
+
+- The repository stays public.
+- The repository is MIT-licensed (`LICENSE`).
+- The dependency allow list is permissive-only; MPL-2.0 was removed.
+
+## 7. Deliberately not done
 
 - No paid services: Apple Developer Program, Azure Trusted Signing and Modal are not
   set up. The license check uses only free, open-source tools (Syft and Grant, both
   Apache-2.0) and GitHub features that are free on public repositories.
-- No license chosen for this repository. See the open decisions in the pull request.
