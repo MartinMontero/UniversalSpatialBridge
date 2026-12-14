@@ -107,6 +107,49 @@ auto-paste is off or the paste keystroke failed).
 Errors: `401` missing or unknown token, `413` too large, `415` not a PNG,
 `500` clipboard failure.
 
+## Pasting where the phone points
+
+The gesture has two steps: cut (phone aimed at the object), then paste (phone aimed at
+the spot on the screen).
+
+1. After the cut, the phone calls
+
+   ```
+   POST /v1/aim/start
+   Authorization: Bearer <token>
+   ```
+
+   The desktop shows four small QR markers in the corners of every monitor and
+   answers `{"markers": true}` once they are on screen (`false` if it has no way to
+   show them; then drops go to the cursor). Markers disappear after 15 seconds, on
+   `POST /v1/aim/cancel`, or at the drop.
+
+2. On paste, the phone sends the cutout together with the current camera frame:
+
+   ```
+   POST /v1/drop
+   Authorization: Bearer <token>
+   Content-Type: multipart/form-data; boundary=…
+
+   part "cutout": the PNG
+   part "frame":  the camera frame, JPEG or PNG, upright (portrait as shown on the phone)
+   part "point":  "x,y" — the reticle in frame pixels (optional; default the centre)
+   ```
+
+   The desktop finds the markers in the frame, fits a homography from frame to screen,
+   maps the reticle to a screen point, hides the markers, clicks there and pastes. The
+   answer adds where it landed:
+
+   ```json
+   {"result": "pasted", "desktop_ms": 235, "width": 1024, "height": 768,
+    "located": {"x": 838, "y": 433, "monitor": 0, "scale": 1.0, "method": "markers", "inliers": 16}}
+   ```
+
+   If fewer than two markers are found, `located` is absent and the cutout is pasted
+   at the cursor, as with a plain drop.
+
+The plain `image/png` body above remains valid for "paste at the cursor".
+
 ## Other endpoints
 
 - `GET /v1/info` (no token): `{"v": 1, "name": "…", "app_version": "…"}`. Lets the

@@ -28,9 +28,20 @@ pub struct DecodedSize {
     pub height: u32,
 }
 
+/// A point to click before pasting, in global physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClickAt {
+    pub x: i32,
+    pub y: i32,
+    /// Scale factor of the monitor under the point.
+    pub scale: f64,
+}
+
 /// Where cutouts go. The real implementation is [`SystemSink`]; tests use their own.
 pub trait DropSink: Send + Sync + 'static {
-    fn deliver(&self, rgba: Rgba, auto_paste: bool) -> Result<DropResult, Error>;
+    /// Puts the image on the clipboard; if `auto_paste`, clicks at `at` (when given)
+    /// to focus that spot, then sends the paste shortcut.
+    fn deliver(&self, rgba: Rgba, auto_paste: bool, at: Option<ClickAt>) -> Result<DropResult, Error>;
 }
 
 /// A decoded image, 8-bit RGBA, row-major.
@@ -57,7 +68,7 @@ pub fn decode_png(bytes: &[u8]) -> Result<Rgba, Error> {
     })
 }
 
-type Job = (Rgba, bool, mpsc::Sender<Result<DropResult, Error>>);
+type Job = (Rgba, bool, Option<ClickAt>, mpsc::Sender<Result<DropResult, Error>>);
 
 pub struct SystemSink {
     tx: mpsc::Sender<Job>,
@@ -81,10 +92,10 @@ impl Default for SystemSink {
 }
 
 impl DropSink for SystemSink {
-    fn deliver(&self, rgba: Rgba, auto_paste: bool) -> Result<DropResult, Error> {
+    fn deliver(&self, rgba: Rgba, auto_paste: bool, at: Option<ClickAt>) -> Result<DropResult, Error> {
         let (reply_tx, reply_rx) = mpsc::channel();
         self.tx
-            .send((rgba, auto_paste, reply_tx))
+            .send((rgba, auto_paste, at, reply_tx))
             .map_err(|_| Error::Clipboard("clipboard thread stopped".into()))?;
         reply_rx
             .recv()
@@ -94,7 +105,9 @@ impl DropSink for SystemSink {
 
 fn worker(rx: mpsc::Receiver<Job>) {
     let mut clipboard: Option<arboard::Clipboard> = None;
-    for (rgba, auto_paste, reply) in rx {
+    #[cfg(target_os = "windows")]
+    enigo::set_dpi_awareness().ok();
+    for (rgba, auto_paste, at, reply) in rx {
         let result = (|| {
             if clipboard.is_none() {
                 clipboard = Some(arboard::Clipboard::new().map_err(|e| Error::Clipboard(e.to_string()))?);
@@ -111,6 +124,11 @@ fn worker(rx: mpsc::Receiver<Job>) {
             }
             // Give the OS a moment to publish the new clipboard contents.
             thread::sleep(Duration::from_millis(40));
+            if let Some(at) = at
+                && let Err(e) = click_at(at)
+            {
+                tracing::warn!("could not click at the target point: {e}");
+            }
             match send_paste_shortcut() {
                 Ok(()) => Ok(DropResult::Pasted),
                 Err(e) => {
@@ -121,6 +139,29 @@ fn worker(rx: mpsc::Receiver<Job>) {
         })();
         let _ = reply.send(result);
     }
+}
+
+/// Moves the pointer to the point and clicks, so the paste lands in the window and
+/// spot the phone pointed at.
+fn click_at(at: ClickAt) -> Result<(), String> {
+    use enigo::{Button, Coordinate, Direction, Enigo, Mouse, Settings};
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+    // macOS input events use logical points; Windows (DPI-aware) and X11 use pixels.
+    let (x, y) = if cfg!(target_os = "macos") && at.scale > 0.0 {
+        (
+            (at.x as f64 / at.scale).round() as i32,
+            (at.y as f64 / at.scale).round() as i32,
+        )
+    } else {
+        (at.x, at.y)
+    };
+    enigo.move_mouse(x, y, Coordinate::Abs).map_err(|e| e.to_string())?;
+    thread::sleep(Duration::from_millis(30));
+    enigo
+        .button(Button::Left, Direction::Click)
+        .map_err(|e| e.to_string())?;
+    thread::sleep(Duration::from_millis(80));
+    Ok(())
 }
 
 fn send_paste_shortcut() -> Result<(), String> {

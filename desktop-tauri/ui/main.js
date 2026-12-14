@@ -52,7 +52,8 @@ function tick() {
 const drops = [];
 function addDrop(ev) {
   const phone = ev.phone_ms != null ? `phone ${ev.phone_ms} ms + ` : "";
-  const what = ev.result === "pasted" ? "Pasted" : "Copied to clipboard";
+  const where = ev.located ? ` at ${ev.located.x},${ev.located.y}` : ev.result === "pasted" ? " at the cursor" : "";
+  const what = (ev.result === "pasted" ? "Pasted" : "Copied to clipboard") + where;
   drops.unshift(`${new Date().toLocaleTimeString()} · ${what} ${ev.width}×${ev.height} from ${ev.device_name} (${phone}desktop ${ev.desktop_ms} ms)`);
   drops.length = Math.min(drops.length, 8);
   setList($("drops"), drops, "Nothing received yet");

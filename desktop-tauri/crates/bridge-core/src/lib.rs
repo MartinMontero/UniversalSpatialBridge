@@ -4,6 +4,7 @@
 
 pub mod client;
 pub mod identity;
+pub mod locate;
 pub mod mdns;
 pub mod pairing;
 mod server;
@@ -18,7 +19,8 @@ use tokio::sync::broadcast;
 
 pub use identity::Identity;
 pub use pairing::PairingPayload;
-pub use sink::{DropResult, DropSink, SystemSink};
+pub use server::Overlay;
+pub use sink::{ClickAt, DropResult, DropSink, SystemSink};
 pub use store::Device;
 
 /// Port tried first; if taken, the OS picks one and the QR code carries it.
@@ -54,6 +56,7 @@ pub enum Event {
         height: u32,
         desktop_ms: u64,
         phone_ms: Option<u64>,
+        located: Option<locate::Location>,
     },
 }
 
@@ -67,6 +70,8 @@ pub struct BridgeConfig {
     pub port: Option<u16>,
     pub bind: IpAddr,
     pub advertise_mdns: bool,
+    /// Shows the pointing markers; `None` means drops always go to the cursor.
+    pub overlay: Option<Arc<dyn Overlay>>,
 }
 
 impl BridgeConfig {
@@ -78,6 +83,7 @@ impl BridgeConfig {
             port: None,
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             advertise_mdns: true,
+            overlay: None,
         }
     }
 }
@@ -113,6 +119,8 @@ impl Bridge {
             codes: Mutex::new(pairing::PairingCodes::default()),
             sink,
             events,
+            overlay: config.overlay.clone(),
+            aim: Mutex::new(None),
         });
 
         let listener = bind(config.bind, config.port)?;

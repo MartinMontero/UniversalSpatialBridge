@@ -1,9 +1,11 @@
 name: Desktop
 
 # Builds and tests the Rust desktop app on Linux, macOS and Windows. On Linux it also
-# runs the full loop under a virtual display: a stand-in phone pairs and sends a PNG,
-# the bridge puts it on the real clipboard and presses Ctrl+V into a real window, and
-# the test checks the pasted pixels are identical.
+# runs two full loops under a virtual display: (1) a stand-in phone pairs and sends a
+# PNG, the bridge puts it on the real clipboard and presses Ctrl+V into a real window,
+# and the test checks the pasted pixels are identical; (2) the real desktop app shows
+# its pointing markers, a simulated tilted phone view of the screen is sent with the
+# cutout, and the test checks the click and paste land where that view points.
 
 on:
   pull_request:
@@ -40,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
-            xvfb xclip python3-tk
+            xvfb xclip python3-tk zbar-tools imagemagick
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
@@ -51,6 +53,8 @@ jobs:
         run: cargo build --workspace --locked
       - name: End-to-end paste under Xvfb
         run: ./scripts/e2e-linux-xvfb.sh
+      - name: End-to-end pointing under Xvfb (real app, markers, simulated phone view)
+        run: ./scripts/e2e-pointing-xvfb.sh
 
   other-os:
     name: Build and tests (${{ matrix.os }})

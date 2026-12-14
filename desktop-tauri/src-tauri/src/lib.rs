@@ -2,6 +2,8 @@
 //! pairing QR code, the paired phones and recent drops. The bridge keeps running in
 //! the tray when the window is closed.
 
+mod overlay;
+
 use std::sync::Arc;
 
 use bridge_core::{Bridge, BridgeConfig, SystemSink};
@@ -117,7 +119,8 @@ pub fn run() {
                 .to_string_lossy()
                 .trim_end_matches(".local")
                 .to_string();
-            let config = BridgeConfig::new(config_dir, name);
+            let mut config = BridgeConfig::new(config_dir, name);
+            config.overlay = Some(Arc::new(overlay::MarkerOverlay::new(app.handle().clone())));
             // Bridge::start spawns its server on the current Tokio runtime.
             let bridge = Arc::new(tauri::async_runtime::block_on(async {
                 Bridge::start(config, Arc::new(SystemSink::new()))
@@ -178,7 +181,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Closing the window keeps the bridge running in the tray.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+            {
                 api.prevent_close();
                 let _ = window.hide();
             }

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use bridge_core::client::request;
 use bridge_core::sink::Rgba;
-use bridge_core::{Bridge, BridgeConfig, DropResult, DropSink, Error, Event};
+use bridge_core::{Bridge, BridgeConfig, ClickAt, DropResult, DropSink, Error, Event};
 
 #[derive(Default)]
 struct Recording {
@@ -14,7 +14,7 @@ struct Recording {
 }
 
 impl DropSink for Recording {
-    fn deliver(&self, rgba: Rgba, auto_paste: bool) -> Result<DropResult, Error> {
+    fn deliver(&self, rgba: Rgba, auto_paste: bool, _at: Option<ClickAt>) -> Result<DropResult, Error> {
         self.got.lock().unwrap().push((rgba.width, rgba.height, auto_paste));
         Ok(if auto_paste {
             DropResult::Pasted
