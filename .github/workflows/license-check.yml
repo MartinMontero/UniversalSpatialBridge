@@ -5,7 +5,9 @@ name: License check
 #    Syft and checks every package's license against compliance/grant.yaml with Grant.
 #    Syft cannot read licenses from Cargo.lock, so Rust crates get their own CycloneDX
 #    SBOM from cargo-cyclonedx (which reads each crate's declared SPDX license), checked
-#    by Grant against the same policy file.
+#    by Grant against the same policy file. Android (Gradle) libraries get a CycloneDX
+#    SBOM of what ships in the app from the CycloneDX Gradle plugin, also checked by Grant
+#    against the same policy file.
 # 2. Checks model checkpoints, ML source repos and submodules against
 #    compliance/model-registry.toml.
 # 3. On pull requests, GitHub's dependency review blocks newly added dependencies
@@ -90,6 +92,21 @@ jobs:
           done
           exit $status
 
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Android library SBOM and license check
+        working-directory: mobile-android
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -q cyclonedxBom
+          grant check build/reports/cyclonedx/bom.json -c ../compliance/grant.yaml
+
       - name: Upload SBOM
         if: always()
         uses: actions/upload-artifact@v7
@@ -98,6 +115,7 @@ jobs:
           path: |
             sbom.spdx.json
             **/rust-sbom.cdx.json
+            mobile-android/build/reports/cyclonedx/bom.json
           if-no-files-found: ignore
 
   model-registry:
