@@ -15,7 +15,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 bridge-core = { path = "../crates/bridge-core" }
-tauri = { version = "2", features = ["tray-icon"] }
+# Default features minus "dbus": that only lets Linux follow the desktop dark-mode
+# setting, and it pulls in dbus-rs, whose "Apache-2.0/MIT" licence string GitHub
+# dependency review cannot parse.
+tauri = { version = "2", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl", "x11", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

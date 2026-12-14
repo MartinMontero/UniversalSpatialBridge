@@ -125,12 +125,4 @@ jobs:
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib,
             BSL-1.0, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, Python-2.0,
-            PSF-2.0, HPND, MPL-2.0, Apache-2.0 WITH LLVM-exception
-          # Packages whose license GitHub cannot parse, checked by hand. Each still
-          # passes the Grant check above, which reads the crate's own metadata.
-          # - dbus, libdbus-sys (dbus-rs, via Tauri's Linux window layer): declared as
-          #   "Apache-2.0/MIT" (old slash syntax for "Apache-2.0 OR MIT"), which GitHub
-          #   reports as LicenseRef-bad-apache-2.0mit. The repo ships LICENSE-APACHE and
-          #   LICENSE-MIT.
-          allow-dependencies-licenses: >-
-            pkg:cargo/dbus, pkg:cargo/libdbus-sys
+            PSF-2.0, HPND, MPL-2.0
