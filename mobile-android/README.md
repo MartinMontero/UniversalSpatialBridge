@@ -10,13 +10,13 @@ Nothing here costs money: no Play Store account, no paid SDK. CI builds a debug 
 signed with a throwaway debug key, that installs on any Android phone that allows
 installing apps from outside the Play Store.
 
-## Cutout model: not chosen yet
+## Cutout model
 
-Which on-device model cuts the object out is waiting on a licence decision. Until then
-the app uses `SquareSegmenter`, which needs no model and cuts a rounded square around
-the cross, and says so on screen. Everything else (pairing, the pinned connection,
-finding the computer, aiming, pasting) is the real thing and can be tested now. The
-model goes behind the `Segmenter` interface in `Segmenter.kt`; nothing else changes.
+MediaPipe's Interactive Segmenter with the Magic Touch model (Apache-2.0, approved in
+`compliance/model-registry.toml`) cuts out the object under the cross, on the phone.
+The build downloads the 6 MB model and checks it against a pinned SHA-256
+(`fetchMagicTouch` in `app/build.gradle.kts`) instead of committing it. If the model
+ever fails to load, the app falls back to a plain square crop and says so on screen.
 
 ## Layout
 
@@ -28,7 +28,8 @@ model goes behind the `Segmenter` interface in `Segmenter.kt`; nothing else chan
 | `BridgeClient.kt` | HTTPS to the desktop, trusting only the certificate fingerprint from the QR code |
 | `DesktopLocator.kt` | Finds the computer: saved addresses first, then mDNS (`_usbridge._tcp`) matched by fingerprint |
 | `QrScanner.kt` | Reads the pairing QR from camera frames (ZXing) |
-| `Segmenter.kt` | Cutout interface and the model-free stand-in |
+| `MagicTouchSegmenter.kt` | Magic Touch cutout: confidence mask to a cropped, soft-edged PNG |
+| `Segmenter.kt` | Cutout interface and the square-crop fallback |
 
 ## Build and test
 

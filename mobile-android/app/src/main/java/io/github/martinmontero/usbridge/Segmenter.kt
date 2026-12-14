@@ -19,13 +19,11 @@ interface Segmenter {
 }
 
 /**
- * Stand-in until a cutout model is approved for Android (the model choice is with
- * Martin). It needs no model: it cuts a rounded square around the reticle, so the
- * whole pairing, sending, aiming and pasting path can be tested on a real phone now.
- * Replace with the approved on-device model; nothing else in the app changes.
+ * Fallback used only if the Magic Touch model fails to load: cuts a rounded square
+ * around the reticle, so pairing, aiming and pasting still work.
  */
 class SquareSegmenter : Segmenter {
-    override val label = "No cutout model yet: square crop"
+    override val label = "Cutout model failed to load: square crop"
 
     override fun cut(frame: Bitmap, atX: Float, atY: Float): Bitmap {
         val side = (min(frame.width, frame.height) * 0.5f).roundToInt()

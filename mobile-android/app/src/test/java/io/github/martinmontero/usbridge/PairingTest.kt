@@ -56,3 +56,21 @@ class PairingTest {
         assertTrue(text.endsWith("--$boundary--\r\n"))
     }
 }
+
+class CutoutBoundsTest {
+    @Test
+    fun findsBoxOfConfidentCells() {
+        val w = 5
+        val h = 4
+        val c = FloatArray(w * h)
+        c[1 * w + 2] = 0.9f
+        c[2 * w + 3] = 0.6f
+        c[3 * w + 0] = 0.4f // below threshold
+        assertEquals(listOf(2, 1, 3, 2), MaskBounds.of(c, w, h)!!.toList())
+    }
+
+    @Test
+    fun emptyMaskHasNoBox() {
+        assertEquals(null, MaskBounds.of(FloatArray(6) { 0.2f }, 3, 2))
+    }
+}

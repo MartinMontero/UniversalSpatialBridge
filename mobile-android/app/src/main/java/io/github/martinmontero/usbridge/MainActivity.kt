@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
+import android.util.Size
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -25,6 +26,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -48,7 +51,9 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var store: PairingStore
     private lateinit var locator: DesktopLocator
-    private val segmenter: Segmenter = SquareSegmenter()
+    private val segmenter: Segmenter by lazy {
+        runCatching<Segmenter> { MagicTouchSegmenter(this) }.getOrElse { SquareSegmenter() }
+    }
     private var desktop: PairedDesktop? = null
     private var pendingCut: ByteArray? = null
     private var aimSession: DesktopLocator.Endpoint? = null
@@ -83,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         io.shutdown()
+        analysis.execute { (segmenter as? AutoCloseable)?.close() }
         analysis.shutdown()
     }
 
@@ -155,7 +161,14 @@ class MainActivity : ComponentActivity() {
         future.addListener({
             val provider = future.get()
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+            // Ask for a frame large enough for a sharp cutout (about 1440x1080).
+            val resolution = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(Size(1440, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                )
+                .build()
             val analyzer = ImageAnalysis.Builder()
+                .setResolutionSelector(resolution)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             analyzer.setAnalyzer(analysis) { image -> analyze(image) }
