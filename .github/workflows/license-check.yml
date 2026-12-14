@@ -3,6 +3,9 @@ name: License check
 # Runs on every pull request and on pushes to main.
 # 1. Builds an SPDX software bill of materials (SBOM) for the whole repository with
 #    Syft and checks every package's license against compliance/grant.yaml with Grant.
+#    Syft cannot read licenses from Cargo.lock, so Rust crates get their own CycloneDX
+#    SBOM from cargo-cyclonedx (which reads each crate's declared SPDX license), checked
+#    by Grant against the same policy file.
 # 2. Checks model checkpoints, ML source repos and submodules against
 #    compliance/model-registry.toml.
 # 3. On pull requests, GitHub's dependency review blocks newly added dependencies
@@ -22,6 +25,9 @@ env:
   SYFT_SHA256: "ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b"
   GRANT_VERSION: "0.8.0"
   GRANT_SHA256: "d0e545dd4ce42566c1a0fc97c355777a4ad0375f67508359ade40d1d80a11074"
+  CARGO_CYCLONEDX_VERSION: "0.5.10"
+  # Matches the .sha256 file the cyclonedx-rust-cargo project publishes with the release.
+  CARGO_CYCLONEDX_SHA256: "2e4ef64a53c0a38d4b7d805c593b5f47ecd29821e98d81e484d03abaa0edb95f"
 
 jobs:
   sbom-and-licenses:
@@ -52,17 +58,46 @@ jobs:
           SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: "true"
           SYFT_PYTHON_SEARCH_REMOTE_LICENSES: "true"
           SYFT_GOLANG_SEARCH_REMOTE_LICENSES: "true"
-        run: syft dir:. --exclude './.git/**' -o spdx-json=sbom.spdx.json -o table
+        # Cargo.lock carries no license data; Rust crates are checked in the next steps.
+        run: syft dir:. --exclude './.git/**' --exclude './**/Cargo.lock' -o spdx-json=sbom.spdx.json -o table
 
       - name: Check licenses against policy
         run: grant check sbom.spdx.json -c compliance/grant.yaml
+
+      - name: Install cargo-cyclonedx (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          name="cargo-cyclonedx-x86_64-unknown-linux-gnu"
+          curl -sSfL -o cdx.tar.xz "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-${CARGO_CYCLONEDX_VERSION}/${name}.tar.xz"
+          echo "${CARGO_CYCLONEDX_SHA256}  cdx.tar.xz" | sha256sum -c -
+          tar xJf cdx.tar.xz
+          mv "${name}/cargo-cyclonedx" bin/
+
+      - name: Rust crate SBOMs and license check
+        run: |
+          set -euo pipefail
+          status=0
+          # Every Cargo workspace in the repo; --target all covers every platform's crates.
+          for manifest in $(git ls-files '*Cargo.toml' | xargs grep -l '^\[workspace\]' || true); do
+            dir=$(dirname "$manifest")
+            echo "::group::$dir"
+            (cd "$dir" && cargo cyclonedx --target all -f json --override-filename rust-sbom.cdx -q)
+            for bom in $(find "$dir" -name rust-sbom.cdx.json -not -path '*/target/*'); do
+              grant check "$bom" -c compliance/grant.yaml || status=1
+            done
+            echo "::endgroup::"
+          done
+          exit $status
 
       - name: Upload SBOM
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: sbom-spdx
-          path: sbom.spdx.json
+          path: |
+            sbom.spdx.json
+            **/rust-sbom.cdx.json
           if-no-files-found: ignore
 
   model-registry:
@@ -90,4 +125,4 @@ jobs:
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib,
             BSL-1.0, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, Python-2.0,
-            PSF-2.0, HPND, MPL-2.0
+            PSF-2.0, HPND, MPL-2.0, Apache-2.0 WITH LLVM-exception

@@ -1,0 +1,62 @@
+name: iOS
+
+# Compiles the iPhone app (unsigned; signing happens on the developer's Mac with a free
+# Apple ID) and runs the BridgeKit tests, including a live test of the Swift client
+# against the real Rust desktop bridge: certificate pinning, pairing, sending a cutout.
+
+on:
+  pull_request:
+    paths: ["mobile-ios/**", "desktop-tauri/crates/**", "shared-proto/**", ".github/workflows/ios.yml"]
+  push:
+    branches: [main]
+    paths: ["mobile-ios/**", "desktop-tauri/crates/**", "shared-proto/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: BridgeKit tests and app build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop-tauri/target
+          key: ios-cargo-${{ hashFiles('desktop-tauri/Cargo.lock') }}
+
+      - name: Build the headless desktop bridge
+        working-directory: desktop-tauri
+        run: cargo build -p usb-devtools --locked
+
+      - name: Start the desktop bridge
+        working-directory: desktop-tauri
+        run: |
+          ./target/debug/usb-headless --config-dir "$RUNNER_TEMP/desk" --port 0 --no-mdns --no-paste \
+            > "$RUNNER_TEMP/qr.json" 2> "$RUNNER_TEMP/desk.log" &
+          for _ in $(seq 100); do [ -s "$RUNNER_TEMP/qr.json" ] && break; sleep 0.1; done
+          echo "USB_E2E_QR=$(head -1 "$RUNNER_TEMP/qr.json")" >> "$GITHUB_ENV"
+
+      - name: BridgeKit tests (live against the Rust bridge)
+        run: swift test --package-path mobile-ios/BridgeKit
+
+      - name: Desktop log
+        if: always()
+        run: cat "$RUNNER_TEMP/desk.log" || true
+
+      - name: Generate the Xcode project
+        working-directory: mobile-ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for device (unsigned)
+        working-directory: mobile-ios
+        run: |
+          xcodebuild -project USBridge.xcodeproj -scheme USBridge -configuration Debug \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -40
+          exit ${PIPESTATUS[0]}

@@ -1,0 +1,6 @@
+// Shared build settings. Personal settings (your Apple ID team, a unique bundle ID)
+// go in Config/Local.xcconfig, which git ignores. Copy Local.xcconfig.example.
+PRODUCT_BUNDLE_IDENTIFIER = io.github.martinmontero.usbridge
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

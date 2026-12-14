@@ -14,7 +14,17 @@ against `grant.yaml`. A license that isn't on the allow list, or a package with 
 detectable license, fails the job. The SBOM is uploaded as a build artifact
 (`sbom-spdx`) on every run.
 
-Both tools are pinned to exact versions and checksum-verified in the workflow. Grant is
+**Rust crates** are the exception. Syft reads `Cargo.lock`, which records no licenses,
+so every crate would show as "no license found". The workflow therefore leaves
+`Cargo.lock` out of the Syft scan and, for each Cargo workspace, builds a CycloneDX
+SBOM with [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo) from
+each crate's declared SPDX license, covering the crates of every target platform
+(`--target all`). Grant checks those SBOMs against the same `grant.yaml`; they are
+uploaded with the SPDX one. Run locally from a workspace folder:
+`cargo cyclonedx --target all -f json --override-filename rust-sbom.cdx` then
+`grant check <crate>/rust-sbom.cdx.json -c compliance/grant.yaml`.
+
+All three tools are pinned to exact versions and checksum-verified in the workflow. Grant is
 still pre-1.0 (0.8.0), so expect its config format to change on upgrade.
 
 ## 2. Models and ML dependencies (`check_models.py`)

@@ -1,0 +1,37 @@
+# XcodeGen spec. Generate the Xcode project with:  xcodegen generate
+# (brew install xcodegen). The .xcodeproj is not committed.
+name: USBridge
+options:
+  bundleIdPrefix: io.github.martinmontero
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  BridgeKit:
+    path: BridgeKit
+targets:
+  USBridge:
+    type: application
+    platform: iOS
+    sources: [USBridge]
+    dependencies:
+      - package: BridgeKit
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: USBridge/Info.plist
+      properties:
+        CFBundleDisplayName: Bridge
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        NSCameraUsageDescription: The camera is used to scan the pairing code and to cut out objects you point at.
+        NSLocalNetworkUsageDescription: Bridge sends your cutouts to the UniversalSpatialBridge app on your computer over your local network.
+        NSBonjourServices: [_usbridge._tcp]

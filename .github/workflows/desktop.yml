@@ -1,0 +1,74 @@
+name: Desktop
+
+# Builds and tests the Rust desktop app on Linux, macOS and Windows. On Linux it also
+# runs the full loop under a virtual display: a stand-in phone pairs and sends a PNG,
+# the bridge puts it on the real clipboard and presses Ctrl+V into a real window, and
+# the test checks the pasted pixels are identical.
+
+on:
+  pull_request:
+    paths: ["desktop-tauri/**", "shared-proto/**", ".github/workflows/desktop.yml"]
+  push:
+    branches: [main]
+    paths: ["desktop-tauri/**", "shared-proto/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: desktop-tauri
+
+jobs:
+  linux:
+    name: Linux build, tests and end-to-end paste
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop-tauri/target
+          key: linux-cargo-${{ hashFiles('desktop-tauri/Cargo.lock') }}
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            xvfb xclip python3-tk
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit and network tests
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --workspace --locked
+      - name: End-to-end paste under Xvfb
+        run: ./scripts/e2e-linux-xvfb.sh
+
+  other-os:
+    name: Build and tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop-tauri/target
+          key: ${{ matrix.os }}-cargo-${{ hashFiles('desktop-tauri/Cargo.lock') }}
+      - name: Build
+        run: cargo build --workspace --locked
+      - name: Tests
+        run: cargo test --workspace --locked

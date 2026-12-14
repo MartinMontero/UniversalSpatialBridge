@@ -1,0 +1,114 @@
+import Foundation
+import Security
+
+/// Talks to one desktop over HTTPS, trusting only the certificate whose SHA-256
+/// fingerprint was in the pairing QR code.
+public final class BridgeClient: NSObject, URLSessionDelegate, @unchecked Sendable {
+    public let fingerprint: String
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    public init(fingerprint: String) {
+        self.fingerprint = fingerprint
+    }
+
+    deinit {
+        session.invalidateAndCancel()
+    }
+
+    public enum ClientError: Error, Equatable, LocalizedError {
+        case http(Int, String)
+        case badResponse
+
+        public var errorDescription: String? {
+            switch self {
+            case let .http(401, _): return "The computer no longer knows this phone. Pair again."
+            case let .http(code, msg): return "The computer refused the request (\(code)): \(msg)"
+            case .badResponse: return "The computer sent an unexpected answer."
+            }
+        }
+    }
+
+    public struct Info: Decodable, Sendable {
+        public let v: Int
+        public let name: String
+    }
+
+    public struct PairResult: Decodable, Sendable {
+        public let device_id: String
+        public let token: String
+    }
+
+    public struct DropResult: Decodable, Sendable {
+        public let result: String
+        public let desktop_ms: Int
+        public let width: Int
+        public let height: Int
+    }
+
+    static func baseURL(host: String, port: UInt16) -> URL {
+        // IPv6 literals need brackets in URLs.
+        let h = host.contains(":") ? "[\(host)]" : host
+        return URL(string: "https://\(h):\(port)")!
+    }
+
+    public func info(host: String, port: UInt16, timeout: TimeInterval = 2) async throws -> Info {
+        var req = URLRequest(url: Self.baseURL(host: host, port: port).appendingPathComponent("v1/info"))
+        req.timeoutInterval = timeout
+        return try await send(req)
+    }
+
+    public func pair(host: String, port: UInt16, code: String, deviceName: String) async throws -> PairResult {
+        var req = URLRequest(url: Self.baseURL(host: host, port: port).appendingPathComponent("v1/pair"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONEncoder().encode(["code": code, "device_name": deviceName])
+        return try await send(req)
+    }
+
+    public func drop(host: String, port: UInt16, token: String, png: Data, captureMs: Int?) async throws -> DropResult {
+        var req = URLRequest(url: Self.baseURL(host: host, port: port).appendingPathComponent("v1/drop"))
+        req.httpMethod = "POST"
+        req.setValue("image/png", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let captureMs { req.setValue(String(captureMs), forHTTPHeaderField: "X-USB-Capture-Ms") }
+        req.httpBody = png
+        return try await send(req)
+    }
+
+    private func send<T: Decodable>(_ req: URLRequest) async throws -> T {
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse else { throw ClientError.badResponse }
+        guard http.statusCode == 200 else {
+            let msg = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? ""
+            throw ClientError.http(http.statusCode, msg)
+        }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw ClientError.badResponse
+        }
+    }
+
+    // MARK: certificate pinning
+
+    public func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              let leaf = chain.first
+        else { return (.cancelAuthenticationChallenge, nil) }
+        let der = SecCertificateCopyData(leaf) as Data
+        guard Fingerprint.sha256Hex(der) == fingerprint else {
+            return (.cancelAuthenticationChallenge, nil)
+        }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+}

@@ -1,0 +1,83 @@
+# First end-to-end loop: decisions and what is left out
+
+The plan's first build step (Week 1 checklist, item 3) is a vertical slice: an iPhone
+cuts out a physical object, sends it over the local network to the desktop app, and
+the cutout lands in Figma or Notion. This records how this pull request does that
+without any paid service, and what it defers.
+
+## What works
+
+1. The desktop app (Tauri v2, Rust) starts, creates a self-signed certificate once,
+   listens on port 47615 (or any free port), advertises itself over Bonjour, and shows
+   a QR code.
+2. The iPhone app scans the QR code, checks the desktop's certificate against the
+   fingerprint in the code, and exchanges the one-time code for its own token.
+3. On a tap, the phone takes the current camera frame, cuts out the object under the
+   reticle with Apple Vision on the device, and sends the PNG over HTTPS.
+4. The desktop puts the PNG on the system clipboard and presses Cmd+V (macOS) or
+   Ctrl+V into the app in front. Figma, Notion, Slack, Keynote and most other apps
+   accept a pasted image, so no plugin is needed.
+
+## How it was checked
+
+- Rust: unit tests plus TLS tests over real sockets (pairing, single-use codes,
+  certificate pinning, revocation, size and type limits, restart persistence).
+- Linux, full loop: a stand-in phone pairs with the bridge and sends a PNG; the bridge
+  writes the real X11 clipboard and sends a real Ctrl+V into a real window, which reads
+  the clipboard; the test checks the pixels are identical, alpha included.
+- The Tauri app itself was run under a virtual display: its QR code was read back from
+  a screenshot, used to pair, and a drop was pasted.
+- Swift: BridgeKit tests run on a macOS CI runner against the real Rust bridge
+  (pinning, pairing, sending). The app is compiled for device in CI, unsigned.
+- Not yet checked: the app on a physical iPhone, and paste into Figma/Notion on a real
+  Mac or Windows desktop. Those need hardware.
+
+## Decisions and trade-offs
+
+**Phone platform: iPhone first, free provisioning.** Apple's foreground-mask cutout is
+built into iOS 17, costs nothing, and adds nothing to the licence gate. A free Apple ID
+can install the app on your own phone from Xcode; the price is a 7-day expiry, a Mac in
+the loop, and no TestFlight. Android's equivalent (ML Kit Subject Segmentation) is
+closed-source under Google's terms and still beta, so it needs either a licence-policy
+exception or an open segmentation model instead; that is a separate decision.
+
+**Transport: HTTPS with a pinned self-signed certificate, not yet mutual TLS or QUIC.**
+One request per cutout over HTTP/1.1 is enough for a single PNG on a LAN, and it works
+with plain `URLSession` on iOS. The plan's ECDH key exchange, mutual TLS and QUIC can
+replace it behind the same pairing flow. Phones authenticate with a per-phone bearer
+token; the desktop stores only its hash, and "Forget all phones" revokes them.
+
+**Where the drop lands: the app in front, at its current insertion point.** This is the
+plan's "Zero-Capture Mode". It needs no screen-recording permission, which matters
+because macOS 15+ re-asks for it monthly and an unsigned app cannot keep the grant
+stable. Pointing the phone at a spot on the screen and dropping there needs screen
+capture plus XFeat + LighterGlue localization; that is the next slice.
+
+**Desktop UI without npm.** The pairing window is a static HTML file using Tauri's
+global API. No JavaScript build step and no npm dependencies for the licence gate.
+
+**TLS crypto: aws-lc-rs.** rustls now marks its `ring` provider deprecated because it
+lacks post-quantum key exchange. aws-lc-rs is the default provider and its licence is
+now entirely permissive (ISC, Apache-2.0, MIT, BSD-3-Clause), so it passes the gate.
+
+## Licence gate change
+
+Syft reads `Cargo.lock`, which carries no licence data, so all ~500 Rust crates showed
+"no license found". The gate now leaves `Cargo.lock` to cargo-cyclonedx, which reads
+each crate's declared SPDX licence for every target platform, and Grant checks that
+SBOM against the same `grant.yaml`. One addition to the allow list:
+`Apache-2.0 WITH LLVM-exception` (target-lexicon, a Tauri build dependency); the
+exception only removes conditions from Apache-2.0.
+
+Shipping the Rust binaries to the public will also need the crates' licence texts
+bundled (MIT and Apache-2.0 require it). That is a release-packaging task
+(cargo-about or similar), not done here.
+
+## Not in this loop
+
+- Screen capture and pointing at a spot on screen (ScreenCaptureKit, Windows.Graphics.Capture, XFeat + LighterGlue, AprilTag fallback).
+- Android client.
+- Private key in the OS keychain (it is a 0600 file in the config folder for now).
+- Multi-format clipboard (SVG, HTML) and host plugins.
+- Signing, notarization, auto-update (paid items, not approved).
+- Latency instrumentation beyond the timings the phone and desktop already report.

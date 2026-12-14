@@ -25,6 +25,10 @@ allow:
   - Python-2.0
   - PSF-2.0
   - HPND            # Pillow
+  # Apache-2.0 plus the LLVM exception, which only removes conditions (it waives the
+  # attribution requirement for compiled output). Used by target-lexicon, a Tauri
+  # build dependency.
+  - Apache-2.0 WITH LLVM-exception
   # Weak, file-level copyleft. Allowed: it only obliges sharing changes to the
   # MPL-licensed files themselves, and it is common in the Rust and Firefox ecosystems.
   # Stronger copyleft (LGPL, GPL, AGPL) stays out.
