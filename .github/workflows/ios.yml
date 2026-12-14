@@ -54,9 +54,33 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Build for device (unsigned)
+      - name: Build for device (unsigned, Release)
         working-directory: mobile-ios
         run: |
-          xcodebuild -project USBridge.xcodeproj -scheme USBridge -configuration Debug \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -40
+          xcodebuild -project USBridge.xcodeproj -scheme USBridge -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           exit ${PIPESTATUS[0]}
+
+      # An unsigned .ipa. A free Apple ID signs it at install time (for example with
+      # Sideloadly or AltServer on Windows); see mobile-ios/README.md.
+      - name: Package unsigned IPA and check it
+        working-directory: mobile-ios
+        run: |
+          set -euo pipefail
+          app=build/Build/Products/Release-iphoneos/USBridge.app
+          test -d "$app"
+          rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
+          zip -qry USBridge-unsigned.ipa Payload
+          echo "Bundle id:  $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          echo "Min iOS:    $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist")"
+          lipo -info "$app/USBridge" | tee /dev/stderr | grep -q arm64
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Info.plist" > /dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$app/Info.plist" > /dev/null
+          ls -l USBridge-unsigned.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: USBridge-unsigned-ipa
+          path: mobile-ios/USBridge-unsigned.ipa
+          if-no-files-found: error
