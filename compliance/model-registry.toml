@@ -115,6 +115,31 @@ license = "BSD-3-Clause; bundled third-party code MIT"
 match = ['^facebookresearch/pytorch3d$', 'github\.com/facebookresearch/pytorch3d(\.git)?$']
 checked = "2026-12-14: LICENSE (BSD) and LICENSE-3RD-PARTY (MIT components) at github.com/facebookresearch/pytorch3d@590f163."
 
+[[entry]]
+name = "XFeat and XFeat-LighterGlue (verlab/accelerated_features: weights/xfeat.pt, weights/xfeat-lighterglue.pt)"
+status = "approved"
+use = "Desktop: locate where the phone points by matching its camera frame against a screenshot (screen markers stay as the fallback)"
+license = "Apache-2.0 (code and both weight files, which live in the same repository)"
+match = ['^verlab/accelerated_features$', 'github\.com/verlab/accelerated_features(\.git)?']
+conditions = [
+  "Ship the Apache-2.0 licence and NOTICE-style attribution for the weights with the desktop app.",
+  "LighterGlue's network definition comes from kornia (kornia.feature.lightglue, Apache-2.0), used only to export the model, not shipped as Python.",
+  "Residual risk, not a blocker: like most learned matchers, training data (MegaDepth, synthetic COCO warps) carries its own terms that the weight licence does not address.",
+]
+checked = "2026-12-14: LICENSE (Apache-2.0) and README licence section read at github.com/verlab/accelerated_features@e92685f; weights/xfeat.pt (6.2 MB) and weights/xfeat-lighterglue.pt (10.8 MB) are in that repo under it. Approved by Martin on PR 5 (2026-12-14)."
+
+[[entry]]
+name = "MediaPipe Interactive Segmenter, Magic Touch model (magic_touch.tflite)"
+status = "approved"
+use = "Android: on-device cutout of the object under the reticle"
+license = "Apache-2.0 (model, per its model card); MediaPipe Tasks library Apache-2.0"
+match = ['mediapipe-models/interactive_segmenter/magic_touch', '^google-ai-edge/mediapipe$', 'github\.com/google-ai-edge/mediapipe(\.git)?']
+conditions = [
+  "Ship the Apache-2.0 licence with the Android app.",
+  "Model card: intended for interactive object segmentation in photos, primarily entertainment; not for human-life-critical decisions.",
+]
+checked = "2026-12-14: model card storage.googleapis.com/mediapipe-assets/Model%20Card%20MagicTouch.pdf says 'LICENSED UNDER Apache License, Version 2.0' (dated Mar 13, 2023). Model file storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite, SHA-256 e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25. Approved by Martin on PR 5 (2026-12-14)."
+
 # ---------------------------------------------------------------- denied
 
 [[entry]]
