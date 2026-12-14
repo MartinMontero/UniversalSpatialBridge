@@ -1,7 +1,8 @@
 name: iOS
 
-# Compiles the iPhone app (unsigned; signing happens on the developer's Mac with a free
-# Apple ID) and runs the BridgeKit tests, including a live test of the Swift client
+# Compiles the iPhone app and uploads it as an unsigned IPA (signed and installed from
+# Windows with Sideloadly and a free Apple ID, see mobile-ios/README.md) and runs the
+# BridgeKit tests, including a live test of the Swift client
 # against the real Rust desktop bridge: certificate pinning, pairing, sending a cutout.
 
 on:

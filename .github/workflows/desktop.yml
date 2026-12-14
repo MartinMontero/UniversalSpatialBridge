@@ -76,3 +76,15 @@ jobs:
         run: cargo build --workspace --locked
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Release build of the desktop app (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --release --locked -p usbridge-desktop
+      # Unsigned (code signing costs money and is not approved): Windows SmartScreen
+      # will warn on first run. The UI is embedded, so the .exe runs on its own; it
+      # needs the WebView2 runtime, which Windows 10 and 11 already include.
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: UniversalSpatialBridge-windows-exe
+          path: desktop-tauri/target/release/usbridge-desktop.exe
+          if-no-files-found: error
