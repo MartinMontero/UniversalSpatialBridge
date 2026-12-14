@@ -5,7 +5,8 @@
 #   - fails on any reference that matches a `denied` entry,
 #   - fails on any Hugging Face model id or git submodule that has no entry,
 #   - warns on `pending` entries (and fails on them with --strict, for release builds),
-#   - passes `approved` entries.
+#   - passes `approved` entries, printing their `conditions` as notices: obligations
+#     the product must meet (license copies, terms-of-service restrictions) to use them.
 #
 # `match` is a list of case-insensitive regular expressions tested against each
 # reference found (Hugging Face ids, submodule URLs) and, for denied entries, against
@@ -33,31 +34,86 @@ license = "MIT OR Apache-2.0 (dual)"
 match = ['^visioncortex/vtracer$', 'github\.com/visioncortex/vtracer(\.git)?$']
 checked = "2026-12-13: LICENSE (MIT) at github.com/visioncortex/vtracer@8b1e340; Cargo.toml declares 'MIT OR Apache-2.0'."
 
-# ---------------------------------------------------------------- pending
-
 [[entry]]
-name = "BiRefNet / BiRefNet-matting / BiRefNet_HR / BiRefNet_dynamic"
-status = "pending"
-use = "Tier 2 cloud HD matting"
-license = "Code MIT. Weights: not yet verified."
+name = "BiRefNet (V1 checkpoints: BiRefNet, BiRefNet-matting, BiRefNet_HR, BiRefNet_dynamic, BiRefNet_lite) from ZhengPeng7 only"
+status = "approved"
+use = "Tier 2 cloud HD matting; also the background remover inside TRELLIS.2"
+license = "MIT (code and weights)"
 match = ['^zhengpeng7/birefnet', 'github\.com/zhengpeng7/birefnet(\.git)?$']
-checked = "2026-12-13: code LICENSE is MIT at github.com/ZhengPeng7/BiRefNet@7982911. Hugging Face model cards for each checkpoint not yet read (huggingface.co was not reachable from the audit environment). Confirm each checkpoint's license and training-data terms before approving."
+conditions = [
+  "Use checkpoints published under ZhengPeng7/ only. Third-party re-uploads (e.g. twfx4062/BiRefNet) do not match this entry and need their own review.",
+  "Residual risk, not a blocker: the author notes that the DIS5K training data and the ImageNet-pretrained backbones carry their own commercial-use caveats.",
+  "BiRefNet-V2 checkpoints use a DINOv3 backbone: they also fall under the DINOv3 entry's conditions. Prefer V1 unless V2 is measurably needed.",
+]
+checked = "2026-12-13: code LICENSE MIT at github.com/ZhengPeng7/BiRefNet@7982911. 2026-12-14: HF model cards tagged MIT and the author's confirmation of commercial use (HF discussion #23 on ZhengPeng7/BiRefNet) were read by another Claude session at Martin's request; huggingface.co is not reachable from this build environment, so not re-read here."
 
 [[entry]]
-name = "StarVector (1B, 8B im2svg)"
-status = "pending"
+name = "Meta DINOv3 (e.g. facebook/dinov3-vitl16-pretrain-lvd1689m)"
+status = "approved"
+use = "Image conditioning encoder inside TRELLIS.2; backbone of BiRefNet-V2"
+license = "DINOv3 License (Meta): commercial use allowed, with conditions"
+match = ['^facebook/dinov3', 'github\.com/facebookresearch/dinov3(\.git)?$']
+conditions = [
+  "The product is public, so it makes DINO Materials available to third parties: ship a copy of the DINOv3 License with it (section 1.b.i). The license has no 'Built with DINOv3' display requirement.",
+  "No ITAR-regulated use and no military, warfare, nuclear, espionage or weapons end uses; no users who are targets of trade controls (section 1.b.v). Carry this into the product's terms of service.",
+  "Don't encourage reverse engineering of the DINO Materials (section 1.b.iv).",
+  "Gated on Hugging Face: the account that downloads it must accept the license.",
+]
+checked = "2026-12-14: LICENSE.md read at github.com/facebookresearch/dinov3@6876159. TRELLIS.2 uses it per configs/gen/*.json at microsoft/TRELLIS.2@75fbf01. The license text has no 'Built with DINOv3' display requirement; publications must acknowledge use (1.b.ii)."
+
+[[entry]]
+name = "StarVector (starvector/starvector-1b-im2svg, starvector/starvector-8b-im2svg)"
+status = "approved"
 use = "Tier 3b cloud semantic SVG"
-license = "Code Apache-2.0. Weights: not yet verified."
+license = "Code Apache-2.0; weights tagged Apache-2.0, but derived from BigCode OpenRAIL-M base models (see that entry)"
 match = ['^starvector/', 'github\.com/joanrod/star-vector(\.git)?$']
-checked = "2026-12-13: code LICENSE is Apache-2.0 at github.com/joanrod/star-vector@0e083c1. Weights are on Hugging Face (starvector/starvector-1b-im2svg, -8b-im2svg) and are built on StarCoder-family base models, whose license may carry use restrictions; not yet read."
+conditions = [
+  "Inherits the BigCode OpenRAIL-M use restrictions: 1B is built on bigcode/starcoderbase-1b, 8B on bigcode/starcoder2-7b (configs/models/* in the StarVector repo).",
+  "The 8B uses a google/siglip-large-patch16-384 image encoder (Apache-2.0); the 1B uses a CLIP ViT encoder bundled in the checkpoint (OpenAI CLIP, MIT).",
+  "Not for natural photographs or complex illustrations, per its authors; route those to VTracer.",
+]
+checked = "2026-12-13: code LICENSE Apache-2.0 at github.com/joanrod/star-vector@0e083c1. 2026-12-14: base models and encoders read from that repo's configs/models and starvector/model/image_encoder. HF weight tags (apache-2.0) read by another Claude session; not re-read here."
 
 [[entry]]
-name = "Microsoft TRELLIS.2"
-status = "pending"
+name = "BigCode StarCoder base models (bigcode/starcoderbase-1b, bigcode/starcoder2-7b)"
+status = "approved"
+use = "Base language models under StarVector"
+license = "BigCode OpenRAIL-M v1: commercial use allowed, use restrictions flow down"
+match = ['^bigcode/starcoder']
+conditions = [
+  "The use restrictions in Attachment A (or a similar set achieving the same purpose) must be included in the terms that govern anyone using the product or receiving the model (paragraphs 4 and 5.1); for a SaaS product, put them in the terms of service.",
+  "Ship a notice that StarVector is derived from a BigCode OpenRAIL-M model.",
+]
+checked = "2026-12-14: license FAQ and terms read at github.com/bigcode-project/bigcode-website content/en/docs/pages/bigcode-openrail.md, which confirms commercial use and explains how to carry the restrictions into SaaS terms. Model-card license tags on HF read by another Claude session; not re-read here."
+
+[[entry]]
+name = "Google SigLIP (google/siglip-*)"
+status = "approved"
+use = "Image encoder in StarVector-8B"
+license = "Apache-2.0"
+match = ['^google/siglip']
+checked = "2026-12-14: github.com/google-research/big_vision README states all code and models there are Apache-2.0. The transformers ports on HF are tagged Apache-2.0 (not re-read here; huggingface.co blocked from this environment)."
+
+[[entry]]
+name = "Microsoft TRELLIS.2 (code, o-voxel, microsoft/TRELLIS.2-4B weights)"
+status = "approved"
 use = "Tier 4 single-image to 3D"
-license = "Code and weights MIT, BUT its texture/rendering path depends on nvdiffrast and nvdiffrec (NVIDIA Source Code License, non-commercial)."
-match = ['^microsoft/trellis', 'github\.com/microsoft/trellis']
-checked = "2026-12-13: LICENSE MIT at github.com/microsoft/TRELLIS.2@75fbf01. README 'License' section states nvdiffrast and nvdiffrec are under their own licenses; nvdiffrast's LICENSE.txt (NVIDIA Source Code License, 1-Way Commercial) limits non-NVIDIA use to research or evaluation. Approve only once the production pipeline is shown to run without nvdiffrast/nvdiffrec, or a commercial license from NVIDIA is in place."
+license = "MIT (code and weights). CuMesh and FlexGEMM: MIT."
+match = ['^microsoft/trellis', 'github\.com/microsoft/trellis', 'github\.com/jeffreyxiang/(cumesh|flexgemm)']
+conditions = [
+  "Ship it only with nvdiffrast and nvdiffrec removed. The GLB texture bake must use the PyTorch3D or in-repo UV rasterizer replacement tracked in issue #2. The deny entries below make CI fail if either package comes back.",
+  "Don't ship TRELLIS.2's preview renderers (trellis2/renderers/*), which need nvdiffrast and nvdiffrec.",
+  "Inherits the DINOv3 conditions (image encoder) and the BiRefNet conditions (background removal).",
+]
+checked = "2026-12-14: LICENSE MIT at github.com/microsoft/TRELLIS.2@75fbf01. Every nvdiffrast/nvdiffrec call site read: production GLB export uses only UV-space rasterize + interpolate in o-voxel/o_voxel/postprocess.py (to_glb) and trellis2/pipelines/trellis2_texturing.py (postprocess_mesh); everything else is preview rendering and training. TRELLIS.2-4B weights MIT and ungated per HF, read by another Claude session."
+
+[[entry]]
+name = "PyTorch3D"
+status = "approved"
+use = "Replacement UV-space rasterizer for TRELLIS.2 texture baking (issue #2)"
+license = "BSD-3-Clause; bundled third-party code MIT"
+match = ['^facebookresearch/pytorch3d$', 'github\.com/facebookresearch/pytorch3d(\.git)?$']
+checked = "2026-12-14: LICENSE (BSD) and LICENSE-3RD-PARTY (MIT components) at github.com/facebookresearch/pytorch3d@590f163."
 
 # ---------------------------------------------------------------- denied
 
@@ -88,5 +144,11 @@ match = ['rfdetr\[plus\]', 'rfdetr[_-]plus', 'rf-detr_plus']
 [[entry]]
 name = "NVIDIA nvdiffrast / nvdiffrec"
 status = "denied"
-reason = "NVIDIA Source Code License (1-Way Commercial): non-NVIDIA use limited to research or evaluation. Pulled in by TRELLIS.2's setup for rendering and PBR texture baking."
+reason = "NVIDIA Source Code License (section 3.3): use by anyone other than NVIDIA is limited to research or evaluation. TRELLIS.2 uses it for texture baking; issue #2 replaces it with PyTorch3D or an in-repo rasterizer."
 match = ['nvdiffrast', 'nvdiffrec']
+
+[[entry]]
+name = "NVIDIA Kaolin"
+status = "denied"
+reason = "The repo ships LICENSE.NSCL (NVIDIA Source Code License for Kaolin, non-commercial) alongside Apache-2.0. Not a safe nvdiffrast replacement."
+match = ['\bkaolin\b', 'nvidiagameworks/kaolin']

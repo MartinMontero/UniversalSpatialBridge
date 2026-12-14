@@ -80,25 +80,45 @@ advisories.
 
 ### Models the plan selects
 
-The plan asked for these to be confirmed at Day-0. Source repositories were read
-directly; Hugging Face model cards were not reachable from the audit environment.
+Updated 2026-12-14. Every model in the plan is now approved. Some come with conditions
+the product has to meet, and one needs a small engineering change before the 3D tier
+ships. Source repositories were read directly. Hugging Face model cards can't be reached
+from the build environment, so they were read by another Claude session at Martin's
+request; the registry says which is which.
 
-| Model | Code license (verified) | Weights | Status in registry |
+| Model | License | Status | Conditions |
 | --- | --- | --- | --- |
-| RF-DETR-Seg, all sizes | Apache-2.0 | Apache-2.0 per the repo's license table | approved |
-| VTracer | MIT or Apache-2.0 | n/a | approved |
-| BiRefNet / BiRefNet-matting | MIT | not yet verified per checkpoint | pending |
-| StarVector 1B / 8B | Apache-2.0 | not yet verified; built on StarCoder-family base models whose licenses may carry use restrictions | pending |
-| TRELLIS.2 | MIT | MIT per README | **pending, with a blocker** (below) |
+| RF-DETR-Seg, all sizes | Apache-2.0 | approved | none |
+| VTracer | MIT or Apache-2.0 | approved | none |
+| BiRefNet V1 (ZhengPeng7) | MIT; author confirmed commercial use | approved | Original checkpoints only. Residual risk: DIS5K data and ImageNet backbones have their own caveats. V2 adds DINOv3's conditions. |
+| StarVector 1B / 8B | Apache-2.0 code and weight tags | approved | Built on StarCoder base models under BigCode OpenRAIL-M: their use restrictions go into our terms of service |
+| SigLIP (StarVector-8B encoder) | Apache-2.0 | approved | none |
+| TRELLIS.2 + TRELLIS.2-4B | MIT | approved | Ships only after the nvdiffrast swap below (issue #2); DINOv3 conditions |
+| DINOv3 (TRELLIS.2 encoder, BiRefNet-V2 backbone) | DINOv3 License, commercial use allowed | approved | Pass the license on with any distribution; no ITAR, military, nuclear, espionage or weapons use |
+| PyTorch3D (nvdiffrast replacement) | BSD-3-Clause | approved | none |
 
-**TRELLIS.2 blocker.** TRELLIS.2 itself is MIT, but its README says its rendering and
-PBR texture path uses NVIDIA's `nvdiffrast` and `nvdiffrec`, which are under the NVIDIA
-Source Code License. That license allows non-NVIDIA use only "for research or evaluation
-purposes". The plan's "MIT for code and model weights" is true of TRELLIS.2 alone and
-misses this. Before Tier 4 ships, either the production pipeline has to run without
-those two packages (geometry-only output, or a replacement rasterizer), or a commercial
-license from NVIDIA is needed. The registry denies `nvdiffrast`/`nvdiffrec` outright so
-this cannot slip in unnoticed.
+**TRELLIS.2 and NVIDIA's rasterizer: an engineering task, not a licensing blocker.**
+TRELLIS.2's code and weights are MIT. NVIDIA's `nvdiffrast` (research or evaluation use
+only, section 3.3 of its license) appears in the production path for exactly one job:
+when the 3D model is exported as a GLB file, it lays each triangle flat onto the texture
+image and works out which 3D point sits behind every texture pixel. That is two calls
+(`rasterize` and `interpolate`) in two places: `o-voxel/o_voxel/postprocess.py`
+(`to_glb`) and `trellis2/pipelines/trellis2_texturing.py` (`postprocess_mesh`).
+Everything else that uses `nvdiffrast` or `nvdiffrec` is preview rendering and model
+training, which the product doesn't need. The fix is to replace those calls with
+PyTorch3D's rasterizer (BSD) or a small rasterizer of our own. The job is flat 2D
+triangles at texture resolution, so it's a modest piece of code. Then check the
+replacement by baking the same assets both ways and comparing the textures. Tracked in
+[issue #2](https://github.com/MartinMontero/UniversalSpatialBridge/issues/2). No NVIDIA
+license is needed. Kaolin is not an option, because it ships an NVIDIA non-commercial
+license file alongside Apache-2.0. `nvdiffrast`, `nvdiffrec` and Kaolin are all on the
+deny list, so CI fails if any of them comes back.
+
+What the first version of this audit got wrong: it called this a blocker and offered "or
+buy an NVIDIA license" as an option, without first looking at how small the NVIDIA
+dependency is. Reading the call sites shows it is a contained replacement.
+
+Product obligations from these licenses are collected in `compliance/MODEL_OBLIGATIONS.md`.
 
 **RF-DETR nuance.** The `rfdetr[plus]` extras (Atto, Femto, Pico, XL and 2XL
 *detection* models) are under Roboflow's PML 1.0, which needs a paid Enterprise add-on

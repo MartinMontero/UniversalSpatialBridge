@@ -4,6 +4,9 @@
 Scans the repository's tracked files for references to ML models and ML source
 repositories and checks each one against compliance/model-registry.toml.
 
+Approved entries that carry `conditions` (license copies to ship, terms-of-service
+restrictions) are printed as notices whenever they are referenced.
+
 Fails (exit 1) when:
   - any file mentions something that matches a `denied` registry entry,
   - a Hugging Face model id or a git submodule URL has no registry entry,
@@ -47,6 +50,7 @@ class Entry:
     status: str
     patterns: list[re.Pattern]
     reason: str = ""
+    conditions: list[str] = field(default_factory=list)
 
     def matches(self, text: str) -> bool:
         return any(p.search(text) for p in self.patterns)
@@ -57,6 +61,8 @@ class Report:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     ok: list[str] = field(default_factory=list)
+    # Obligations of approved entries that are in use, keyed by entry name.
+    notices: dict[str, list[str]] = field(default_factory=dict)
 
 
 def load_registry(path: Path) -> list[Entry]:
@@ -72,6 +78,7 @@ def load_registry(path: Path) -> list[Entry]:
                 status=status,
                 patterns=[re.compile(m, re.IGNORECASE) for m in raw["match"]],
                 reason=raw.get("reason", ""),
+                conditions=list(raw.get("conditions", [])),
             )
         )
     return entries
@@ -132,6 +139,8 @@ def check(files: dict[str, str], registry: list[Entry], strict: bool = False) ->
                 (report.errors if strict else report.warnings).append(msg)
             else:
                 report.ok.append(f"{path}: '{ref}' -> {entry.name} (approved)")
+                if entry.conditions:
+                    report.notices[entry.name] = entry.conditions
 
     return report
 
@@ -159,13 +168,18 @@ def main(argv: list[str] | None = None) -> int:
     report = check(files, registry, strict=args.strict)
     for line in report.ok:
         print(f"ok:      {line}")
+    for name, conditions in report.notices.items():
+        print(f"notice:  conditions for '{name}':")
+        for c in conditions:
+            print(f"           - {c}")
     for line in report.warnings:
         print(f"warning: {line}")
     for line in report.errors:
         print(f"error:   {line}")
     print(
         f"\nScanned {len(files)} files against {len(registry)} registry entries: "
-        f"{len(report.errors)} error(s), {len(report.warnings)} warning(s)."
+        f"{len(report.errors)} error(s), {len(report.warnings)} warning(s), "
+        f"{len(report.notices)} model(s) with conditions to meet."
     )
     return 1 if report.errors else 0
 

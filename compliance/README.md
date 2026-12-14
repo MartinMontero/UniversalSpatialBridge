@@ -32,6 +32,9 @@ with `model-registry.toml`:
   fails.
 - A **pending** entry prints a warning. `--strict` turns pending into a failure; use it
   for release builds.
+- An **approved** entry with `conditions` prints them as notices, so the obligations
+  (license copies, terms-of-service restrictions, engineering preconditions) stay
+  visible. They are collected in `MODEL_OBLIGATIONS.md`.
 
 Run locally: `python3 compliance/check_models.py` and
 `python3 -m unittest discover -s compliance/tests`.
