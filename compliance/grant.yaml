@@ -25,8 +25,10 @@ allow:
   - Python-2.0
   - PSF-2.0
   - HPND            # Pillow
-  # Permissive licenses only: no copyleft of any strength, including MPL-2.0.
-  # An MPL-2.0 dependency needs an explicit ignore-packages exception with a reason.
+  # Weak, file-level copyleft. Allowed: it only obliges sharing changes to the
+  # MPL-licensed files themselves, and it is common in the Rust and Firefox ecosystems.
+  # Stronger copyleft (LGPL, GPL, AGPL) stays out.
+  - MPL-2.0
 
 ignore-packages:
   # GitHub's own workflow actions (actions/checkout, actions/setup-python, ...).

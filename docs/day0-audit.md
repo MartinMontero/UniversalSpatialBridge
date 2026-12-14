@@ -137,7 +137,7 @@ The registry denies the plus extras.
 
 - The repository stays public.
 - The repository is MIT-licensed (`LICENSE`).
-- The dependency allow list is permissive-only; MPL-2.0 was removed.
+- The dependency allow list is permissive licenses plus MPL-2.0 (weak, file-level copyleft). MPL-2.0 was briefly removed on 2026-12-13 after a misreading and restored on 2026-12-14 at Martin's direction.
 
 ## 7. Deliberately not done
 
