@@ -28,12 +28,15 @@ uploaded with the SPDX one. Run locally from a workspace folder:
 either, so the [CycloneDX Gradle plugin](https://github.com/CycloneDX/cyclonedx-gradle-plugin)
 (applied in `mobile-android/build.gradle.kts`) writes an SBOM of the app's release
 runtime classpath, that is, every library that ships inside the APK, with the license
-each library's Maven POM declares. Grant checks it against the same `grant.yaml`.
+each library's Maven POM declares. Gradle has no field for a project's own licence, so
+the workflow marks this repository's own projects (Maven group
+`io.github.martinmontero.usbridge`, and nothing else) as MIT, the repository's licence,
+before Grant checks the SBOM against the same `grant.yaml`.
 Test-only tools are not in the APK and not in that SBOM. Today that is JUnit 4
 (EPL-1.0), which runs the Android unit tests on the build machine only; the same is
 true of Rust dev-dependencies, which cargo-cyclonedx leaves out. Run locally:
-`gradle -p mobile-android cyclonedxBom` then
-`grant check mobile-android/build/reports/cyclonedx/bom.json -c compliance/grant.yaml`.
+`gradle -p mobile-android cyclonedxBom`, then the `jq` and `grant check` lines from the
+"Android library SBOM and license check" step in `.github/workflows/license-check.yml`.
 
 All three tools are pinned to exact versions and checksum-verified in the workflow. Grant is
 still pre-1.0 (0.8.0), so expect its config format to change on upgrade.

@@ -120,7 +120,15 @@ jobs:
         run: |
           set -euo pipefail
           gradle --no-daemon -q cyclonedxBom
-          grant check build/reports/cyclonedx/bom.json -c ../compliance/grant.yaml
+          # Gradle has no field for a project's own licence, so the plugin leaves this
+          # repo's own projects (group io.github.martinmontero.usbridge) unlicensed.
+          # They are this repository's code, MIT like the rest of it (LICENSE); mark
+          # exactly those as MIT (approved by the owner on PR 5). Every third-party
+          # library keeps the licence its POM declares.
+          jq '(.metadata.component, .components[]?) |= (if (.purl // "") | startswith("pkg:maven/io.github.martinmontero.usbridge/")
+                then .licenses = [{"license": {"id": "MIT"}}] else . end)' \
+            build/reports/cyclonedx/bom.json > build/reports/cyclonedx/bom.checked.json
+          grant check build/reports/cyclonedx/bom.checked.json -c ../compliance/grant.yaml
 
       - name: Upload SBOM
         if: always()
@@ -130,7 +138,7 @@ jobs:
           path: |
             sbom.spdx.json
             **/rust-sbom.cdx.json
-            mobile-android/build/reports/cyclonedx/bom.json
+            mobile-android/build/reports/cyclonedx/bom*.json
           if-no-files-found: ignore
 
   model-registry:
