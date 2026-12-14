@@ -30,8 +30,13 @@ env:
   CARGO_CYCLONEDX_VERSION: "0.5.10"
   # Matches the .sha256 file the cyclonedx-rust-cargo project publishes with the release.
   CARGO_CYCLONEDX_SHA256: "2e4ef64a53c0a38d4b7d805c593b5f47ecd29821e98d81e484d03abaa0edb95f"
+  GRADLE_VERSION: "9.6.0"
+  # From gradle.org/release-checksums (binary-only zip).
+  GRADLE_SHA256: "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
 
 jobs:
+  # Each check below runs even when an earlier one failed, so one run shows every
+  # failure; the job still fails if any of them does.
   sbom-and-licenses:
     name: SBOM and package licenses
     runs-on: ubuntu-latest
@@ -67,6 +72,7 @@ jobs:
         run: grant check sbom.spdx.json -c compliance/grant.yaml
 
       - name: Install cargo-cyclonedx (pinned, checksum-verified)
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -77,6 +83,7 @@ jobs:
           mv "${name}/cargo-cyclonedx" bin/
 
       - name: Rust crate SBOMs and license check
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           status=0
@@ -93,14 +100,22 @@ jobs:
           exit $status
 
       - uses: actions/setup-java@v6
+        if: ${{ !cancelled() }}
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.6.0"
+      - name: Install Gradle (pinned, checksum-verified)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          echo "${GRADLE_SHA256}  gradle.zip" | sha256sum -c -
+          unzip -q gradle.zip
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
 
       - name: Android library SBOM and license check
+        if: ${{ !cancelled() }}
         working-directory: mobile-android
         run: |
           set -euo pipefail
