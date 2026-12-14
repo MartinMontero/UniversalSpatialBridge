@@ -67,11 +67,12 @@ Syft reads `Cargo.lock`, which carries no licence data, so all ~500 Rust crates 
 each crate's declared SPDX licence for every target platform, and Grant checks that
 SBOM against the same `grant.yaml`. The allow list is unchanged.
 
-Open item: `target-lexicon` (Apache-2.0 WITH LLVM-exception) fails the gate. It is a
+`target-lexicon` (Apache-2.0 WITH LLVM-exception) is exempted by name in both Grant and
+dependency review (Martin approved, 2026-12-14); its licence stays off the allow list. It is a
 build-time dependency of the GTK `-sys` crates that Tauri uses on Linux (via
 `system-deps` -> `cfg-expr`), runs only during the build, and is not linked into the
 app. There is no drop-in replacement: every gtk-rs `-sys` crate pins `system-deps` 7,
-which always enables it. Allowing it is Martin's decision.
+which always enables it.
 
 Tauri's `dbus` default feature is turned off. It only let Linux follow the desktop
 dark-mode setting and pulled in dbus-rs, whose "Apache-2.0/MIT" licence string GitHub's
