@@ -40,6 +40,17 @@ final class LiveDesktopTests: XCTestCase {
         XCTAssertEqual(result.height, 2)
         XCTAssertTrue(["pasted", "copied"].contains(result.result))
 
+        // Aim + drop with a camera frame. The headless bridge has no marker overlay, so
+        // it reports markers: false and pastes at the cursor without a location.
+        let aim = try await client.aimStart(host: host, port: payload.port, token: paired.token)
+        XCTAssertFalse(aim.markers)
+        let atPoint = try await client.dropAt(
+            host: host, port: payload.port, token: paired.token, png: png, frame: png,
+            point: CGPoint(x: 1, y: 1), captureMs: 50)
+        XCTAssertEqual(atPoint.width, 2)
+        XCTAssertNil(atPoint.located)
+        await client.aimCancel(host: host, port: payload.port, token: paired.token)
+
         do {
             _ = try await client.drop(host: host, port: payload.port, token: "wrong", png: png, captureMs: nil)
             XCTFail("unknown token was accepted")

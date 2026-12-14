@@ -10,6 +10,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var busy = false
     @Published private(set) var lastCutout: UIImage?
+    /// A cutout waiting to be pasted (between Cut and Paste).
+    @Published private(set) var pending: Segmenter.Cutout?
+    private var cutMs: Int?
 
     let camera = CameraController()
     private let locator = DesktopLocator()
@@ -23,7 +26,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in await self?.handleQRCode(text) }
         }
         camera.scanQR = paired == nil
-        status = paired == nil ? "Scan the QR code in the desktop app." : "Point at an object and tap."
+        status = paired == nil ? "Scan the QR code in the desktop app." : "Point at an object and tap Cut."
         do {
             try await camera.start()
         } catch {
@@ -60,7 +63,7 @@ final class AppModel: ObservableObject {
                 lastGood = Endpoint(host: host, port: payload.port)
                 camera.scanQR = false
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                status = "Paired with \(payload.name). Point at an object and tap."
+                status = "Paired with \(payload.name). Point at an object and tap Cut."
                 return
             } catch let error as BridgeClient.ClientError {
                 // The desktop answered, so the address is right; the code was refused.
@@ -79,52 +82,96 @@ final class AppModel: ObservableObject {
         paired = nil
         lastGood = nil
         lastCutout = nil
+        pending = nil
         camera.scanQR = true
         status = "Scan the QR code in the desktop app."
     }
 
-    // MARK: capture and send
+    // MARK: cut, aim, paste
 
-    func captureAndSend() async {
+    /// Step 1, phone aimed at the object: cut it out and ask the desktop to show its
+    /// pointing markers.
+    func cut() async {
         guard let desktop = paired, !busy else { return }
         busy = true
         defer { busy = false }
         let started = Date()
-
         guard let frame = camera.currentFrame() else {
             status = "Camera not ready yet."
             return
         }
         status = "Cutting out…"
-        let cutout: Segmenter.Cutout
         do {
-            cutout = try await Task.detached(priority: .userInitiated) { try Segmenter.cutout(from: frame) }.value
+            let cutout = try await Task.detached(priority: .userInitiated) { try Segmenter.cutout(from: frame) }.value
+            pending = cutout
+            lastCutout = cutout.preview
+            cutMs = Int(Date().timeIntervalSince(started) * 1000)
         } catch {
             status = error.localizedDescription
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             return
         }
-        lastCutout = cutout.preview
-        let phoneMs = Int(Date().timeIntervalSince(started) * 1000)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        status = "Now point at the spot on \(desktop.name)'s screen and tap Paste."
+        let client = BridgeClient(fingerprint: desktop.fingerprint)
+        if let endpoint = await reachableEndpoint(for: desktop, client: client) {
+            let aim = try? await client.aimStart(host: endpoint.host, port: endpoint.port, token: desktop.token)
+            if aim?.markers == false {
+                status = "Tap Paste to drop it at the cursor on \(desktop.name)."
+            }
+        } else {
+            status = "Can't find \(desktop.name) on this network. Is the desktop app running?"
+        }
+    }
 
-        status = "Sending to \(desktop.name)…"
+    /// Step 2, phone aimed at the screen: send the cutout with this frame so the
+    /// desktop pastes where the reticle points. `atCursor` skips the pointing.
+    func paste(atCursor: Bool = false) async {
+        guard let desktop = paired, let cutout = pending, !busy else { return }
+        busy = true
+        defer { busy = false }
+        let started = Date()
         let client = BridgeClient(fingerprint: desktop.fingerprint)
         guard let endpoint = await reachableEndpoint(for: desktop, client: client) else {
             status = "Can't find \(desktop.name) on this network. Is the desktop app running?"
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }
+        status = "Sending to \(desktop.name)…"
         do {
-            let result = try await client.drop(
-                host: endpoint.host, port: endpoint.port, token: desktop.token, png: cutout.png, captureMs: phoneMs)
+            let result: BridgeClient.DropResult
+            if !atCursor, let frame = camera.currentFrame(), let jpeg = UIImage(cgImage: frame).jpegData(compressionQuality: 0.7) {
+                let centre = CGPoint(x: frame.width / 2, y: frame.height / 2)
+                result = try await client.dropAt(
+                    host: endpoint.host, port: endpoint.port, token: desktop.token, png: cutout.png,
+                    frame: jpeg, point: centre, captureMs: cutMs)
+            } else {
+                await client.aimCancel(host: endpoint.host, port: endpoint.port, token: desktop.token)
+                result = try await client.drop(
+                    host: endpoint.host, port: endpoint.port, token: desktop.token, png: cutout.png, captureMs: cutMs)
+            }
             let total = Int(Date().timeIntervalSince(started) * 1000)
             let verb = result.result == "pasted" ? "Pasted" : "Copied"
-            status = "\(verb) on \(desktop.name) · \(total) ms total (phone \(phoneMs), desktop \(result.desktop_ms))"
+            let place = result.located != nil ? "where you pointed" : (result.result == "pasted" ? "at the cursor" : "to the clipboard")
+            status = "\(verb) \(place) on \(desktop.name) · send \(total) ms, desktop \(result.desktop_ms) ms"
+            if !atCursor && result.located == nil {
+                status += ". Couldn't see the screen markers; keep the whole screen in view."
+            }
+            pending = nil
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
             lastGood = nil
             status = error.localizedDescription
             UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
+    }
+
+    func discardCut() async {
+        guard let desktop = paired else { return }
+        pending = nil
+        status = "Point at an object and tap Cut."
+        if let e = lastGood {
+            await BridgeClient(fingerprint: desktop.fingerprint).aimCancel(host: e.host, port: e.port, token: desktop.token)
         }
     }
 

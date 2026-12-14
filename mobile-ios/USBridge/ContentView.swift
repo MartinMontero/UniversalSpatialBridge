@@ -51,8 +51,17 @@ struct ContentView: View {
             }
             .padding()
 
+            if let preview = model.pending?.preview {
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 140, maxHeight: 140)
+                    .shadow(radius: 8)
+                    .padding(.top, 8)
+            }
             Spacer()
-            // Reticle: the object under it is the one that gets cut out.
+            // Reticle: the object under it is cut out; on paste, the spot under it on
+            // the computer screen is where the cutout lands.
             Circle()
                 .strokeBorder(.white, lineWidth: 2)
                 .frame(width: 44, height: 44)
@@ -60,26 +69,62 @@ struct ContentView: View {
             Spacer()
 
             statusText
-            HStack(alignment: .center) {
-                thumbnail.frame(width: 64, height: 64)
-                Spacer()
-                Button {
-                    Task { await model.captureAndSend() }
-                } label: {
-                    ZStack {
-                        Circle().fill(.white).frame(width: 74, height: 74)
-                        Circle().strokeBorder(.black.opacity(0.2), lineWidth: 2).frame(width: 64, height: 64)
-                        if model.busy { ProgressView().tint(.black) }
-                    }
+            if model.pending == nil {
+                HStack(alignment: .center) {
+                    thumbnail.frame(width: 64, height: 64)
+                    Spacer()
+                    shutter(label: "Cut", systemImage: "scissors") { await model.cut() }
+                    Spacer()
+                    Color.clear.frame(width: 64, height: 64)
                 }
-                .disabled(model.busy)
-                .accessibilityLabel("Cut out and send")
-                Spacer()
-                Color.clear.frame(width: 64, height: 64)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 24)
+            } else {
+                HStack(alignment: .center) {
+                    Button {
+                        Task { await model.discardCut() }
+                    } label: {
+                        Image(systemName: "xmark").font(.title2.weight(.semibold))
+                            .frame(width: 64, height: 64)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .accessibilityLabel("Discard the cutout")
+                    Spacer()
+                    shutter(label: "Paste here", systemImage: "arrow.down.to.line") { await model.paste() }
+                    Spacer()
+                    Button {
+                        Task { await model.paste(atCursor: true) }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "cursorarrow").font(.title3)
+                            Text("Cursor").font(.caption2)
+                        }
+                        .frame(width: 64, height: 64)
+                        .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .accessibilityLabel("Paste at the cursor instead")
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 24)
         }
+    }
+
+    private func shutter(label: String, systemImage: String, action: @escaping () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            ZStack {
+                Circle().fill(.white).frame(width: 78, height: 78)
+                if model.busy {
+                    ProgressView().tint(.black)
+                } else {
+                    Image(systemName: systemImage).font(.title2.weight(.semibold)).foregroundStyle(.black)
+                }
+            }
+        }
+        .disabled(model.busy)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder private var thumbnail: some View {
