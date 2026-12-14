@@ -45,13 +45,57 @@ class RegistryCoverage(unittest.TestCase):
         self.assertEqual(len(r.errors), 1, r.errors)
 
     def test_pending_model_warns_but_passes(self):
-        r = run({"cloud-gpu/x.py": 'from_pretrained("ZhengPeng7/BiRefNet-matting")'})
+        reg = [check_models.Entry("X", "pending", [check_models.re.compile("^acme/")])]
+        r = check_models.check({"a.py": 'from_pretrained("acme/model")'}, reg)
         self.assertEqual(r.errors, [])
         self.assertEqual(len(r.warnings), 1)
 
     def test_pending_model_fails_in_strict_mode(self):
-        r = run({"cloud-gpu/x.py": 'from_pretrained("ZhengPeng7/BiRefNet-matting")'}, strict=True)
+        reg = [check_models.Entry("X", "pending", [check_models.re.compile("^acme/")])]
+        r = check_models.check({"a.py": 'from_pretrained("acme/model")'}, reg, strict=True)
         self.assertEqual(len(r.errors), 1)
+
+    def test_approved_model_with_conditions_reports_notice(self):
+        r = run({"cloud-gpu/x.py": 'from_pretrained("ZhengPeng7/BiRefNet-matting")'})
+        self.assertEqual((r.errors, r.warnings), ([], []))
+        self.assertTrue(any("BiRefNet" in n for n in r.notices))
+
+    def test_third_party_birefnet_reupload_is_not_covered(self):
+        r = run({"cloud-gpu/x.py": 'from_pretrained("twfx4062/BiRefNet")'})
+        self.assertTrue(any("not in compliance/model-registry.toml" in e for e in r.errors), r.errors)
+
+    def test_trellis_pipeline_models_are_registered(self):
+        src = (
+            'Trellis2ImageTo3DPipeline.from_pretrained("microsoft/TRELLIS.2-4B")\n'
+            'DINOv3ViTModel.from_pretrained("facebook/dinov3-vitl16-pretrain-lvd1689m")\n'
+            'AutoModelForImageSegmentation.from_pretrained("ZhengPeng7/BiRefNet")\n'
+        )
+        r = run({"cloud-gpu/trellis.py": src})
+        self.assertEqual(r.errors, [])
+        self.assertEqual(len(r.ok), 3)
+        self.assertIn("Meta DINOv3 (e.g. facebook/dinov3-vitl16-pretrain-lvd1689m)", r.notices)
+
+    def test_starvector_stack_is_registered(self):
+        src = (
+            'from_pretrained("starvector/starvector-8b-im2svg")\n'
+            'model_name = "bigcode/starcoder2-7b"\n'
+            'model_name = "google/siglip-large-patch16-384"\n'
+        )
+        r = run({"cloud-gpu/svg.py": src})
+        self.assertEqual(r.errors, [])
+        self.assertEqual(len(r.ok), 3)
+
+    def test_trellis_texture_bake_with_nvdiffrast_fails(self):
+        r = run({"cloud-gpu/o_voxel/postprocess.py": "import nvdiffrast.torch as dr\n"})
+        self.assertTrue(any("nvdiffrast" in e for e in r.errors), r.errors)
+
+    def test_kaolin_is_blocked(self):
+        r = run({"cloud-gpu/requirements.txt": "kaolin==0.17.0\n"})
+        self.assertTrue(any("Kaolin" in e for e in r.errors), r.errors)
+
+    def test_pytorch3d_rasterizer_passes(self):
+        r = run({"cloud-gpu/bake.py": "from pytorch3d.renderer.mesh import rasterize_meshes\n"})
+        self.assertEqual(r.errors, [])
 
     def test_approved_submodule_passes(self):
         r = run({".gitmodules": '[submodule "v"]\n\turl = https://github.com/visioncortex/vtracer.git\n'})
