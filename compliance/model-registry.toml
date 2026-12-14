@@ -54,7 +54,7 @@ use = "Image conditioning encoder inside TRELLIS.2; backbone of BiRefNet-V2"
 license = "DINOv3 License (Meta): commercial use allowed, with conditions"
 match = ['^facebook/dinov3', 'github\.com/facebookresearch/dinov3(\.git)?$']
 conditions = [
-  "If the model or a derivative is distributed or made available to a third party, include a copy of the DINOv3 License with it (section 1.b.i).",
+  "The product is public, so it makes DINO Materials available to third parties: ship a copy of the DINOv3 License with it (section 1.b.i). The license has no 'Built with DINOv3' display requirement.",
   "No ITAR-regulated use and no military, warfare, nuclear, espionage or weapons end uses; no users who are targets of trade controls (section 1.b.v). Carry this into the product's terms of service.",
   "Don't encourage reverse engineering of the DINO Materials (section 1.b.iv).",
   "Gated on Hugging Face: the account that downloads it must accept the license.",
