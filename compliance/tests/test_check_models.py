@@ -40,6 +40,18 @@ class RegistryCoverage(unittest.TestCase):
         r = run({"cloud-gpu/x.py": 'hf_hub_download(repo_id="someone/new-model", filename="m.onnx")'})
         self.assertTrue(any("not in compliance/model-registry.toml" in e for e in r.errors), r.errors)
 
+    def test_unregistered_weight_download_fails(self):
+        r = run({"desktop-tauri/build.rs": 'const URL: &str = "https://example.com/models/new_net.onnx";'})
+        self.assertTrue(any("not in compliance/model-registry.toml" in e for e in r.errors), r.errors)
+
+    def test_registered_weight_downloads_pass_with_notices(self):
+        r = run({
+            "a/build.rs": '"https://raw.githubusercontent.com/verlab/accelerated_features/e92685f/weights/xfeat.pt"',
+            "b/build.gradle.kts": 'url = "https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite"',
+        })
+        self.assertEqual(r.errors, [])
+        self.assertEqual(len(r.notices), 2, r.notices)
+
     def test_unregistered_submodule_fails(self):
         r = run({".gitmodules": '[submodule "y"]\n\turl = https://github.com/someone/thing.git\n'})
         self.assertEqual(len(r.errors), 1, r.errors)

@@ -61,7 +61,9 @@ contains the models.
   environment can't reach, and only the BigCode explainer page was read. Ship the full
   text anyway. It costs nothing and removes the question.
 - **MIT and Apache-2.0 notices** for TRELLIS.2, o-voxel, CuMesh, FlexGEMM, BiRefNet,
-  RF-DETR-Seg, VTracer, SigLIP, StarVector code and PyTorch3D. List each one in
+  RF-DETR-Seg, VTracer, SigLIP, StarVector code, PyTorch3D, XFeat and XFeat-LighterGlue
+  (desktop app), and MediaPipe Magic Touch with the MediaPipe Tasks library (Android
+  app). List each one in
   `THIRD_PARTY_NOTICES.md` when its code or weights are vendored or bundled. MIT needs
   the copyright and permission notice. Apache-2.0 needs the license text and any
   `NOTICE` file.
@@ -84,3 +86,8 @@ contains the models.
 - BiRefNet's training data (DIS5K) and its ImageNet-pretrained backbones carry their
   own commercial-use caveats, which the author has flagged. This is common to most
   vision models trained on public datasets.
+- XFeat and LighterGlue were trained on public datasets (MegaDepth, synthetic warps of
+  COCO images) whose own terms the Apache-2.0 weight licence does not address. Same kind
+  of risk as BiRefNet's.
+- MediaPipe Magic Touch's model card names entertainment as its primary intended use
+  and rules out human-life-critical decisions. Cutting out objects for pasting fits.

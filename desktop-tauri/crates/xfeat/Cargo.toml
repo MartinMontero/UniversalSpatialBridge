@@ -1,0 +1,18 @@
+[package]
+name = "xfeat"
+description = "XFeat sparse image features and matching on the CPU (port of verlab/accelerated_features inference)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+matrixmultiply = { version = "0.3", features = ["threading"] }
+thiserror = "2.0.21"
+
+[build-dependencies]
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+sha2 = "0.10"

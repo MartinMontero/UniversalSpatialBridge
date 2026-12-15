@@ -29,3 +29,5 @@ target/
 
 # Generated reports
 sbom*.json
+desktop-tauri/src-tauri/gen/
+rust-sbom.cdx.json

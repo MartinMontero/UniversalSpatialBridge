@@ -1,0 +1,7 @@
+// Copy to Config/Local.xcconfig (ignored by git) and fill in.
+// DEVELOPMENT_TEAM: Xcode > Settings > Accounts > your Apple ID > Personal Team, the
+// 10-character Team ID. A free Apple ID works.
+DEVELOPMENT_TEAM = ABCDE12345
+// Free Apple IDs need a bundle ID nobody else has registered. Change the suffix if
+// Xcode says this one is taken.
+PRODUCT_BUNDLE_IDENTIFIER = io.github.martinmontero.usbridge.yourname

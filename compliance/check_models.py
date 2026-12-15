@@ -9,7 +9,8 @@ restrictions) are printed as notices whenever they are referenced.
 
 Fails (exit 1) when:
   - any file mentions something that matches a `denied` registry entry,
-  - a Hugging Face model id or a git submodule URL has no registry entry,
+  - a Hugging Face model id, a git submodule URL or a weight-file download URL
+    (.pt, .onnx, .tflite, ...) has no registry entry,
   - with --strict, a reference matches an entry still marked `pending`.
 
 Standard library only (Python 3.11+), so it runs anywhere without installs.
@@ -41,6 +42,10 @@ HF_PATTERNS = [
     ),
     re.compile(r"\b(?:repo_id|model_id|model_name)\s*[=:]\s*[\"']([\w.-]+/[\w.-]+)[\"']"),
 ]
+# Direct downloads of weight files (build scripts, Gradle tasks, fetch helpers).
+WEIGHT_URL = re.compile(
+    r"https?://[^\s\"'<>()]+?\.(?:pt|pth|onnx|tflite|task|safetensors|ckpt|bin|mlmodel|gguf)\b"
+)
 SUBMODULE_URL = re.compile(r"^\s*url\s*=\s*(\S+)", re.MULTILINE)
 
 
@@ -103,6 +108,7 @@ def find_references(path: str, text: str) -> list[str]:
         refs.extend(SUBMODULE_URL.findall(text))
     for pat in HF_PATTERNS:
         refs.extend(pat.findall(text))
+    refs.extend(WEIGHT_URL.findall(text))
     # De-duplicate, keep order.
     return list(dict.fromkeys(r.rstrip("/") for r in refs))
 

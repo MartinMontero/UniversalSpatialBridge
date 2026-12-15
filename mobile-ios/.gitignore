@@ -1,0 +1,10 @@
+*.xcodeproj/
+USBridge/Info.plist
+Config/Local.xcconfig
+.build/
+DerivedData/
+xcuserdata/
+BridgeKit/.swiftpm/
+build/
+Payload/
+*.ipa

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UniversalSpatialBridge</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>UniversalSpatialBridge</h1>
+      <p id="desk" class="muted"></p>
+    </header>
+
+    <section>
+      <h2>Pair a phone</h2>
+      <p class="muted">Open the app on your phone and scan this code. It works once and expires in <span id="countdown">5:00</span>.</p>
+      <div class="qr"><img id="qr" alt="Pairing QR code"></div>
+      <p id="addr" class="muted small"></p>
+      <button id="newcode">New code</button>
+    </section>
+
+    <section>
+      <h2>Paired phones</h2>
+      <ul id="devices"><li class="muted">None yet</li></ul>
+      <button id="forget" class="secondary">Forget all phones</button>
+    </section>
+
+    <section>
+      <label class="toggle"><input type="checkbox" id="autopaste"> Paste into the app in front automatically</label>
+      <p id="note" class="muted small"></p>
+    </section>
+
+    <section>
+      <h2>Recent drops</h2>
+      <ul id="drops"><li class="muted">Nothing received yet</li></ul>
+    </section>
+
+    <footer class="muted small">Certificate fingerprint <code id="fp"></code></footer>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>
