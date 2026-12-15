@@ -55,7 +55,9 @@ impl ScreenCapture for SystemCapture {
             }
             let gray: Vec<u8> = reply
                 .data
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .take(n)
                 .map(|p| luma(p[2], p[1], p[0]))
                 .collect();
@@ -120,7 +122,7 @@ impl ScreenCapture for SystemCapture {
                     tracing::warn!(monitor = i, "screen capture failed");
                     continue;
                 }
-                let gray: Vec<u8> = bgra.chunks_exact(4).map(|p| luma(p[2], p[1], p[0])).collect();
+                let gray: Vec<u8> = bgra.as_chunks::<4>().0.iter().map(|p| luma(p[2], p[1], p[0])).collect();
                 if let Some(image) = GrayImage::from_raw(m.width, m.height, gray) {
                     out.push(Screenshot { monitor: i, image });
                 }

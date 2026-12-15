@@ -330,8 +330,10 @@ pub fn load_state_dict(bytes: &[u8]) -> Result<HashMap<String, Tensor>, PtError>
             .get(offset * 4..(offset + numel) * 4)
             .ok_or_else(|| PtError::Pickle(format!("{name}: storage too short")))?;
         let data = bytes
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect();
         out.insert(name, Tensor { shape, data });
     }
