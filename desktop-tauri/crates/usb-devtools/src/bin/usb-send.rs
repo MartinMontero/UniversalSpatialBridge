@@ -2,10 +2,10 @@
 //!
 //!   usb-send pair '<pairing JSON from the QR code>' [--state FILE] [--name NAME]
 //!   usb-send drop IMAGE.png [--state FILE] [--frame FRAME.jpg|png] [--point X,Y]
-//!   usb-send aim [--state FILE]          (ask the desktop to show its pointing markers)
+//!   usb-send aim [--state FILE]          (tell the desktop the phone is about to point)
 //!
 //! With --frame, the cutout is pasted where FRAME's reticle (--point, default the
-//! centre) points on the screen, located with the markers shown by `aim`.
+//! centre) points on the screen, found by screen matching or with the markers.
 //!
 //! `pair` redeems the one-time code and saves the desktop's address, fingerprint and
 //! this client's token to the state file (default ./usb-send-state.json, owner-only).

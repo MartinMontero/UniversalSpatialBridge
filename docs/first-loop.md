@@ -50,8 +50,30 @@ token; the desktop stores only its hash, and "Forget all phones" revokes them.
 **Where the drop lands: the app in front, at its current insertion point.** This is the
 plan's "Zero-Capture Mode". It needs no screen-recording permission, which matters
 because macOS 15+ re-asks for it monthly and an unsigned app cannot keep the grant
-stable. Pointing the phone at a spot on the screen and dropping there needs screen
-capture plus XFeat + LighterGlue localization; that is the next slice.
+stable. Zero-Capture Mode stays the default for a plain drop.
+
+**Pasting where the phone points: screenshot matching first, markers as fallback.**
+When the phone starts aiming, the desktop screenshots every monitor (GDI on Windows,
+X11 on Linux) and extracts XFeat features from them. At the drop it matches the phone's
+camera frame against each screenshot (mutual nearest neighbour on XFeat descriptors),
+fits a homography with RANSAC and refits it on the closest matches, and maps the
+reticle to the screen. If no monitor matches with at least 25 inliers, it shows QR
+markers in the monitor corners and asks the phone to resend; the markers are then
+found in the new frame. XFeat runs as a plain-Rust port of the inference code
+(`crates/xfeat`), checked against the PyTorch reference to the same keypoints and
+matches, so there is no ONNX or PyTorch runtime to ship. The weights are upstream's
+`xfeat.pt` (Apache-2.0, 6 MB). The repository keeps no weights in git, so the build
+fetches the file from upstream's pinned commit, checks its SHA-256 and compiles it in;
+the Android build fetches the Magic Touch model the same way. The model licence check
+now also catches direct weight-file downloads like these, not only Hugging Face ids.
+
+LighterGlue is approved but not used yet: plain XFeat matching located the point within
+a few pixels in testing, so the second network was not needed. It is the next thing to
+add if real phone photos (glare, moiré, steep angles) match poorly.
+
+macOS has no screen capture yet, so Macs use the markers. Adding it means
+ScreenCaptureKit plus the screen-recording permission, which macOS re-asks for monthly
+for unsigned apps.
 
 **Desktop UI without npm.** The pairing window is a static HTML file using Tauri's
 global API. No JavaScript build step and no npm dependencies for the licence gate.
@@ -84,8 +106,7 @@ bundled (MIT and Apache-2.0 require it). That is a release-packaging task
 
 ## Not in this loop
 
-- Screen capture and pointing at a spot on screen (ScreenCaptureKit, Windows.Graphics.Capture, XFeat + LighterGlue, AprilTag fallback).
-- Android client.
+- Screen capture on macOS, and LighterGlue (see above).
 - Private key in the OS keychain (it is a 0600 file in the config folder for now).
 - Multi-format clipboard (SVG, HTML) and host plugins.
 - Signing, notarization, auto-update (paid items, not approved).

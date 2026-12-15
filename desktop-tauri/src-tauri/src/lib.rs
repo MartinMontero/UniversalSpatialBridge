@@ -121,6 +121,7 @@ pub fn run() {
                 .to_string();
             let mut config = BridgeConfig::new(config_dir, name);
             config.overlay = Some(Arc::new(overlay::MarkerOverlay::new(app.handle().clone())));
+            config.capture = Some(Arc::new(bridge_core::capture::SystemCapture));
             // Bridge::start spawns its server on the current Tokio runtime.
             let bridge = Arc::new(tauri::async_runtime::block_on(async {
                 Bridge::start(config, Arc::new(SystemSink::new()))

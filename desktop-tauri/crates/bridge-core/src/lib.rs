@@ -2,6 +2,7 @@
 //! pairing, the HTTPS API the phone calls, mDNS advertising, and the clipboard drop.
 //! The Tauri app in `desktop-tauri/src-tauri` wraps this; tests drive it directly.
 
+pub mod capture;
 pub mod client;
 pub mod identity;
 pub mod locate;
@@ -72,6 +73,9 @@ pub struct BridgeConfig {
     pub advertise_mdns: bool,
     /// Shows the pointing markers; `None` means drops always go to the cursor.
     pub overlay: Option<Arc<dyn Overlay>>,
+    /// Screenshots for locating the phone's view without markers (needs `overlay` for
+    /// the monitor list). `None` means markers only.
+    pub capture: Option<Arc<dyn locate::screen::ScreenCapture>>,
 }
 
 impl BridgeConfig {
@@ -84,6 +88,7 @@ impl BridgeConfig {
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             advertise_mdns: true,
             overlay: None,
+            capture: None,
         }
     }
 }
@@ -121,6 +126,8 @@ impl Bridge {
             events,
             overlay: config.overlay.clone(),
             aim: Mutex::new(None),
+            capture: config.capture.clone(),
+            screens: Mutex::new(None),
         });
 
         let listener = bind(config.bind, config.port)?;

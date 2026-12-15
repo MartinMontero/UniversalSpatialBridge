@@ -26,7 +26,10 @@ class BridgeClient(private val fingerprint: String) {
         val width: Int,
         val height: Int,
         val located: Boolean,
-    )
+    ) {
+        /** The desktop couldn't find its screen in the frame, put up markers, and wants a fresh frame. */
+        val needsMarkers: Boolean get() = result == "need_markers"
+    }
 
     private val trustManager = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =

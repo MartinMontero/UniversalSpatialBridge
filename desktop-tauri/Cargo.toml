@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/bridge-core", "crates/usb-devtools", "src-tauri"]
+members = ["crates/bridge-core", "crates/usb-devtools", "crates/xfeat", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,3 +10,9 @@ repository = "https://github.com/MartinMontero/UniversalSpatialBridge"
 
 [profile.release]
 lto = "thin"
+
+# XFeat runs a small neural network on every paste; unoptimised it takes seconds.
+[profile.dev.package.xfeat]
+opt-level = 3
+[profile.dev.package.matrixmultiply]
+opt-level = 3

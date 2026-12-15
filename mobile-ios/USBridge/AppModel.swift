@@ -140,11 +140,16 @@ final class AppModel: ObservableObject {
         status = "Sending to \(desktop.name)…"
         do {
             let result: BridgeClient.DropResult
-            if !atCursor, let frame = camera.currentFrame(), let jpeg = UIImage(cgImage: frame).jpegData(compressionQuality: 0.7) {
-                let centre = CGPoint(x: frame.width / 2, y: frame.height / 2)
-                result = try await client.dropAt(
-                    host: endpoint.host, port: endpoint.port, token: desktop.token, png: cutout.png,
-                    frame: jpeg, point: centre, captureMs: cutMs)
+            if !atCursor, let first = try await sendWithFrame(client, endpoint, desktop, cutout) {
+                var r = first
+                if r.needsMarkers {
+                    // The desktop couldn't find its screen in the picture and has put up
+                    // markers: give them a moment to appear, then send a fresh frame.
+                    status = "Looking for the screen markers…"
+                    try await Task.sleep(for: .milliseconds(350))
+                    r = try await sendWithFrame(client, endpoint, desktop, cutout) ?? r
+                }
+                result = r
             } else {
                 await client.aimCancel(host: endpoint.host, port: endpoint.port, token: desktop.token)
                 result = try await client.drop(
@@ -154,8 +159,13 @@ final class AppModel: ObservableObject {
             let verb = result.result == "pasted" ? "Pasted" : "Copied"
             let place = result.located != nil ? "where you pointed" : (result.result == "pasted" ? "at the cursor" : "to the clipboard")
             status = "\(verb) \(place) on \(desktop.name) · send \(total) ms, desktop \(result.desktop_ms) ms"
+            if result.needsMarkers {
+                status = "Couldn't find the screen in the camera view. Keep the screen in view and try again, or tap Cursor."
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                return
+            }
             if !atCursor && result.located == nil {
-                status += ". Couldn't see the screen markers; keep the whole screen in view."
+                status += ". Couldn't find the screen in view; keep the whole screen in the picture."
             }
             pending = nil
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -164,6 +174,19 @@ final class AppModel: ObservableObject {
             status = error.localizedDescription
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
+    }
+
+    /// Sends the cutout with the current camera frame; nil if there is no frame.
+    private func sendWithFrame(
+        _ client: BridgeClient, _ endpoint: Endpoint, _ desktop: PairedDesktop, _ cutout: Segmenter.Cutout
+    ) async throws -> BridgeClient.DropResult? {
+        guard let frame = camera.currentFrame(), let jpeg = UIImage(cgImage: frame).jpegData(compressionQuality: 0.7) else {
+            return nil
+        }
+        let centre = CGPoint(x: frame.width / 2, y: frame.height / 2)
+        return try await client.dropAt(
+            host: endpoint.host, port: endpoint.port, token: desktop.token, png: cutout.png,
+            frame: jpeg, point: centre, captureMs: cutMs)
     }
 
     func discardCut() async {

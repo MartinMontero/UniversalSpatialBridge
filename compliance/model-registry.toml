@@ -120,7 +120,7 @@ name = "XFeat and XFeat-LighterGlue (verlab/accelerated_features: weights/xfeat.
 status = "approved"
 use = "Desktop: locate where the phone points by matching its camera frame against a screenshot (screen markers stay as the fallback)"
 license = "Apache-2.0 (code and both weight files, which live in the same repository)"
-match = ['^verlab/accelerated_features$', 'github\.com/verlab/accelerated_features(\.git)?']
+match = ['^verlab/accelerated_features$', 'github\.com/verlab/accelerated_features(\.git)?', 'raw\.githubusercontent\.com/verlab/accelerated_features/']
 conditions = [
   "Ship the Apache-2.0 licence and NOTICE-style attribution for the weights with the desktop app.",
   "LighterGlue's network definition comes from kornia (kornia.feature.lightglue, Apache-2.0), used only to export the model, not shipped as Python.",

@@ -11,8 +11,9 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
+use crate::locate::screen::{self as screen_match, ScreenCapture, ScreenSet};
 use crate::locate::{self, Location, Marker, Monitor};
 use crate::pairing::{PairingCodes, random_b64};
 use crate::sink::{ClickAt, DropResult, DropSink, decode_png};
@@ -29,10 +30,16 @@ pub(crate) struct Shared {
     pub sink: Arc<dyn DropSink>,
     pub events: broadcast::Sender<Event>,
     pub overlay: Option<Arc<dyn Overlay>>,
-    /// Markers currently on screen (set by /v1/aim/start), with the monitors they
-    /// were laid out for.
+    /// Markers currently on screen, with the monitors they were laid out for.
     pub aim: Mutex<Option<(Vec<Marker>, Vec<Monitor>)>>,
+    /// Takes screenshots for image matching; `None` means markers only.
+    pub capture: Option<Arc<dyn ScreenCapture>>,
+    /// Screenshot features being prepared or ready since /v1/aim/start.
+    pub screens: Mutex<Option<watch::Receiver<Option<Arc<ScreenSet>>>>>,
 }
+
+/// Screenshot features older than this are taken again at drop time.
+const SCREENS_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Shows and hides the marker overlay. Implemented by the desktop app's window layer.
 pub trait Overlay: Send + Sync + 'static {
@@ -136,39 +143,113 @@ fn authenticate(s: &Shared, headers: &HeaderMap) -> Option<(String, bool)> {
 
 #[derive(Serialize)]
 struct AimResponse {
+    /// Markers are on screen now.
     markers: bool,
+    /// The desktop will try to find the phone's view in a screenshot first.
+    matching: bool,
 }
 
-/// The phone has a cutout and is about to point at the screen: show the markers.
+fn matching_available(s: &Shared) -> bool {
+    s.overlay.is_some() && s.capture.is_some() && screen_match::net().is_some()
+}
+
+/// Screenshots every monitor and extracts features in the background; the drop waits
+/// for the result.
+fn start_screen_prep(s: &Arc<Shared>) {
+    let (Some(overlay), Some(capture)) = (s.overlay.clone(), s.capture.clone()) else {
+        return;
+    };
+    let (tx, rx) = watch::channel(None);
+    *s.screens.lock().expect("screens lock") = Some(rx);
+    tokio::task::spawn_blocking(move || {
+        let monitors = overlay.monitors();
+        let set = screen_match::prepare(capture.as_ref(), &monitors);
+        let _ = tx.send(set.map(Arc::new));
+    });
+}
+
+/// The screen features from /v1/aim/start if fresh, otherwise new ones.
+async fn screen_set(s: &Arc<Shared>) -> Option<Arc<ScreenSet>> {
+    if !matching_available(s) {
+        return None;
+    }
+    let rx = s.screens.lock().expect("screens lock").clone();
+    let ready = match rx {
+        Some(mut rx) => {
+            let waited = tokio::time::timeout(std::time::Duration::from_secs(5), rx.wait_for(|v| v.is_some())).await;
+            match waited {
+                Ok(Ok(v)) => v.clone(),
+                _ => None,
+            }
+        }
+        None => None,
+    };
+    if let Some(set) = ready.filter(|set| set.taken.elapsed() < SCREENS_MAX_AGE) {
+        return Some(set);
+    }
+    let (overlay, capture) = (s.overlay.clone()?, s.capture.clone()?);
+    tokio::task::spawn_blocking(move || screen_match::prepare(capture.as_ref(), &overlay.monitors()).map(Arc::new))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Shows the markers on every monitor and remembers them; false if there is no overlay.
+fn show_markers(s: &Arc<Shared>) -> bool {
+    let Some(overlay) = s.overlay.clone() else {
+        return false;
+    };
+    let monitors = overlay.monitors();
+    if monitors.is_empty() {
+        return false;
+    }
+    let markers = locate::markers::layout(&monitors);
+    overlay.show(&markers, &monitors);
+    *s.aim.lock().expect("aim lock") = Some((markers, monitors));
+    // Take the markers down if the phone never sends the drop.
+    let shared = s.clone();
+    tokio::runtime::Handle::current().spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        hide_markers(&shared);
+    });
+    true
+}
+
+/// The phone has a cutout and is about to point at the screen. With image matching,
+/// take screenshots now (no flash); without it, show the markers.
 async fn aim_start(State(s): State<Arc<Shared>>, headers: HeaderMap) -> Response {
     if authenticate(&s, &headers).is_none() {
         return error(StatusCode::UNAUTHORIZED, "unknown device; pair again");
     }
-    let Some(overlay) = s.overlay.clone() else {
-        return Json(AimResponse { markers: false }).into_response();
-    };
+    if matching_available(&s) {
+        hide_markers(&s);
+        start_screen_prep(&s);
+        return Json(AimResponse {
+            markers: false,
+            matching: true,
+        })
+        .into_response();
+    }
+    if s.overlay.is_none() {
+        return Json(AimResponse {
+            markers: false,
+            matching: false,
+        })
+        .into_response();
+    }
     let shared = s.clone();
+    let rt = tokio::runtime::Handle::current();
     let shown = tokio::task::spawn_blocking(move || {
-        let monitors = overlay.monitors();
-        if monitors.is_empty() {
-            return false;
-        }
-        let markers = locate::markers::layout(&monitors);
-        overlay.show(&markers, &monitors);
-        *shared.aim.lock().expect("aim lock") = Some((markers, monitors));
-        true
+        let _guard = rt.enter();
+        show_markers(&shared)
     })
     .await
     .unwrap_or(false);
-    if shown {
-        // Take the markers down if the phone never sends the drop.
-        let shared = s.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-            hide_markers(&shared);
-        });
-    }
-    Json(AimResponse { markers: shown }).into_response()
+    Json(AimResponse {
+        markers: shown,
+        matching: false,
+    })
+    .into_response()
 }
 
 async fn aim_cancel(State(s): State<Arc<Shared>>, headers: HeaderMap) -> Response {
@@ -176,6 +257,7 @@ async fn aim_cancel(State(s): State<Arc<Shared>>, headers: HeaderMap) -> Respons
         return error(StatusCode::UNAUTHORIZED, "unknown device; pair again");
     }
     hide_markers(&s);
+    s.screens.lock().expect("screens lock").take();
     Json(serde_json::json!({})).into_response()
 }
 
@@ -243,16 +325,29 @@ async fn read_drop(req: Request) -> Result<DropInput, Response> {
     Ok(DropInput { png, frame, point })
 }
 
-/// Finds where the frame's reticle points on screen, using the markers on show.
+/// Finds where the frame's reticle points on screen: with the markers if they are on
+/// show, otherwise by matching against the screenshots.
 fn locate_frame(
     frame: &[u8],
     point: Option<(f64, f64)>,
     aim: Option<&(Vec<Marker>, Vec<Monitor>)>,
+    screens: Option<&ScreenSet>,
 ) -> Option<Location> {
     let img = image::load_from_memory(frame).ok()?.to_luma8();
     let point = point.unwrap_or((img.width() as f64 / 2.0, img.height() as f64 / 2.0));
-    let (markers, monitors) = aim?;
-    locate::with_markers(&img, point, markers, monitors)
+    match (aim, screens) {
+        (Some((markers, monitors)), _) => locate::with_markers(&img, point, markers, monitors),
+        (None, Some(set)) => screen_match::with_screens(&img, point, set),
+        (None, None) => None,
+    }
+}
+
+/// What a drop request led to.
+enum Outcome {
+    Delivered(DropResult, u32, u32, Option<Location>),
+    /// Matching found nothing; markers are now on screen and the phone should send a
+    /// fresh frame.
+    NeedMarkers(u32, u32),
 }
 
 async fn drop_image(State(s): State<Arc<Shared>>, req: Request) -> Response {
@@ -271,28 +366,48 @@ async fn drop_image(State(s): State<Arc<Shared>>, req: Request) -> Response {
     };
 
     let aim = s.aim.lock().expect("aim lock").clone();
+    let screens = if input.frame.is_some() && aim.is_none() {
+        screen_set(&s).await
+    } else {
+        None
+    };
     let sink = s.sink.clone();
     let shared = s.clone();
-    let outcome = tokio::task::spawn_blocking(move || -> Result<(DropResult, u32, u32, Option<Location>), Error> {
+    let rt = tokio::runtime::Handle::current();
+    let outcome = tokio::task::spawn_blocking(move || -> Result<Outcome, Error> {
+        let _guard = rt.enter();
         let rgba = decode_png(&input.png)?;
         let (w, h) = (rgba.width, rgba.height);
         let located = input
             .frame
             .as_deref()
-            .and_then(|f| locate_frame(f, input.point, aim.as_ref()));
+            .and_then(|f| locate_frame(f, input.point, aim.as_ref(), screens.as_deref()));
+        if located.is_none() && input.frame.is_some() && aim.is_none() && show_markers(&shared) {
+            return Ok(Outcome::NeedMarkers(w, h));
+        }
         // Markers must be gone before the click, or the click lands on them.
         hide_markers(&shared);
+        shared.screens.lock().expect("screens lock").take();
         let at = located.map(|l| ClickAt {
             x: l.x,
             y: l.y,
             scale: l.scale,
         });
-        Ok((sink.deliver(rgba, auto_paste, at)?, w, h, located))
+        Ok(Outcome::Delivered(sink.deliver(rgba, auto_paste, at)?, w, h, located))
     })
     .await;
 
     let (result, width, height, located) = match outcome {
-        Ok(Ok(v)) => v,
+        Ok(Ok(Outcome::Delivered(r, w, h, l))) => (r, w, h, l),
+        Ok(Ok(Outcome::NeedMarkers(width, height))) => {
+            return Json(serde_json::json!({
+                "result": "need_markers",
+                "desktop_ms": started.elapsed().as_millis() as u64,
+                "width": width,
+                "height": height,
+            }))
+            .into_response();
+        }
         Ok(Err(Error::NotPng)) => return error(StatusCode::UNSUPPORTED_MEDIA_TYPE, "cutout is not a PNG"),
         Ok(Err(e)) => {
             tracing::error!("drop failed: {e}");

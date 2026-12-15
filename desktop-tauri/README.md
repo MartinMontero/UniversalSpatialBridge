@@ -4,14 +4,17 @@ The desktop half of the first end-to-end loop. A Tauri v2 app that sits in the t
 shows a pairing QR code, receives cutouts from the phone over the local network, and
 pastes them into whatever app is in front (the plan's "Layer 0: universal OS drop").
 
-Later scope from the plan (screen capture, locating where the phone points with
-XFeat + LighterGlue, VTracer, local MCP server) builds on this.
+It can also paste where the phone points: it matches the phone's camera frame against
+a screenshot with XFeat (`crates/xfeat`), and falls back to QR markers in the screen
+corners when it cannot capture the screen (macOS for now) or the match fails. Later scope
+from the plan (VTracer, local MCP server) builds on this.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `crates/bridge-core/` | Everything except the UI: TLS identity, pairing, the HTTPS API, mDNS, clipboard paste. Tested headless. |
+| `crates/bridge-core/` | Everything except the UI: TLS identity, pairing, the HTTPS API, mDNS, clipboard paste, screen capture, locating where the phone points. Tested headless. |
+| `crates/xfeat/` | Plain-Rust XFeat feature extractor and matcher, with the upstream weights (Apache-2.0). |
 | `src-tauri/` | The Tauri app: tray menu and the pairing window. |
 | `ui/` | The pairing window (plain HTML/JS, no build step, no npm). |
 | `crates/usb-devtools/` | `usb-headless` (the bridge without a window) and `usb-send` (a command-line stand-in for the phone). |

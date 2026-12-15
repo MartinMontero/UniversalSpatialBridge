@@ -52,16 +52,23 @@ public final class BridgeClient: NSObject, URLSessionDelegate, @unchecked Sendab
     }
 
     public struct DropResult: Decodable, Sendable {
+        /// "pasted", "copied", or "need_markers": the desktop could not find the
+        /// screen in the frame, has put its markers up, and wants a fresh frame.
         public let result: String
         public let desktop_ms: Int
         public let width: Int
         public let height: Int
         /// Where it was pasted, when a camera frame was sent and the screen was found in it.
         public let located: Located?
+
+        public var needsMarkers: Bool { result == "need_markers" }
     }
 
     public struct AimResult: Decodable, Sendable {
+        /// Markers are on screen now.
         public let markers: Bool
+        /// The desktop will first look for the phone's view in a screenshot.
+        public let matching: Bool?
     }
 
     static func baseURL(host: String, port: UInt16) -> URL {

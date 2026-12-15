@@ -3,13 +3,15 @@
 //! The phone sends its camera frame and the reticle position in that frame. A
 //! homography from frame to screen maps the reticle to a global screen coordinate.
 //! Two ways to get the homography:
+//! - screen: XFeat features of the camera frame are matched against a screenshot of
+//!   each monitor (nothing shown on screen; needs screen capture and some texture);
 //! - markers: the desktop flashes QR markers in the monitor corners and they are found
-//!   in a fresh frame (works on any screen content, costs a visible flash);
-//! - image matching against a screenshot (XFeat + LighterGlue in the plan), added
-//!   once that model is approved.
+//!   in a fresh frame (works on any screen content, costs a visible flash). Used when
+//!   capture is unavailable or matching fails.
 
 pub mod homography;
 pub mod markers;
+pub mod screen;
 
 use image::GrayImage;
 use serde::Serialize;

@@ -279,42 +279,63 @@ class MainActivity : ComponentActivity() {
         val png = pendingCut ?: return
         setButtonsEnabled(false)
         setStatus("Sending…")
-        val send = { frame: ByteArray?, point: Pair<Int, Int>? ->
-            io.execute {
-                try {
-                    val e = aimSession ?: locator.find(d)
-                        ?: throw IllegalStateException("Can't find ${d.name}. Is the desktop app running on the same Wi-Fi?")
-                    val client = BridgeClient(d.fingerprint)
-                    if (atCursor) client.aimCancel(e.host, e.port, d.token)
-                    val r = client.drop(e.host, e.port, d.token, png, frame, point)
-                    pendingCut = null
-                    aimSession = null
-                    refresh()
-                    val where = when {
-                        atCursor -> "at the cursor"
-                        r.located -> "where you pointed"
-                        else -> "at the cursor (couldn't see the screen markers)"
-                    }
-                    setStatus("Pasted $where on ${d.name} (${r.width}×${r.height}, desktop ${r.desktopMs} ms).")
-                } catch (e: BridgeClient.HttpError) {
-                    if (e.status == 401) {
-                        store.clear(); desktop = null; pendingCut = null; refresh()
-                    }
-                    setStatus(e.message ?: "Error")
-                } catch (e: Exception) {
-                    setStatus(e.message ?: "Could not send.")
-                } finally {
-                    setButtonsEnabled(true)
-                }
-            }
-        }
         if (atCursor) {
-            send(null, null)
+            io.execute { send(d, png, null, null, atCursor = true, retry = false) }
         } else {
             nextFrame { frame ->
                 val (jpeg, point) = encodeFrame(frame)
-                send(jpeg, point)
+                io.execute { send(d, png, jpeg, point, atCursor = false, retry = true) }
             }
+        }
+    }
+
+    /** Runs on [io]. With [retry], a "need markers" answer gets one fresh frame. */
+    private fun send(
+        d: PairedDesktop, png: ByteArray, frame: ByteArray?, point: Pair<Int, Int>?,
+        atCursor: Boolean, retry: Boolean,
+    ) {
+        try {
+            val e = aimSession ?: locator.find(d)
+                ?: throw IllegalStateException("Can't find ${d.name}. Is the desktop app running on the same Wi-Fi?")
+            aimSession = e
+            val client = BridgeClient(d.fingerprint)
+            if (atCursor) client.aimCancel(e.host, e.port, d.token)
+            val r = client.drop(e.host, e.port, d.token, png, frame, point)
+            if (r.needsMarkers) {
+                if (retry) {
+                    // The desktop couldn't find its screen in the picture and has put up
+                    // markers: give them a moment to appear, then send a fresh frame.
+                    setStatus("Looking for the screen markers…")
+                    Thread.sleep(350)
+                    nextFrame { f ->
+                        val (jpeg, pt) = encodeFrame(f)
+                        io.execute { send(d, png, jpeg, pt, atCursor = false, retry = false) }
+                    }
+                    return
+                }
+                setStatus("Couldn't find the screen in the camera view. Keep the screen in view and try again, or press Cursor.")
+                setButtonsEnabled(true)
+                return
+            }
+            pendingCut = null
+            aimSession = null
+            refresh()
+            val where = when {
+                atCursor -> "at the cursor"
+                r.located -> "where you pointed"
+                else -> "at the cursor (couldn't find the screen in view)"
+            }
+            setStatus("Pasted $where on ${d.name} (${r.width}×${r.height}, desktop ${r.desktopMs} ms).")
+            setButtonsEnabled(true)
+        } catch (e: BridgeClient.HttpError) {
+            if (e.status == 401) {
+                store.clear(); desktop = null; pendingCut = null; refresh()
+            }
+            setStatus(e.message ?: "Error")
+            setButtonsEnabled(true)
+        } catch (e: Exception) {
+            setStatus(e.message ?: "Could not send.")
+            setButtonsEnabled(true)
         }
     }
 

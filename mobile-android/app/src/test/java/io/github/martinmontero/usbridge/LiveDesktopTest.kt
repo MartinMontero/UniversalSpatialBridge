@@ -55,6 +55,7 @@ class LiveDesktopTest {
         val at = client.drop(host, payload.port, token, png, frame = png, point = 1 to 1)
         assertEquals(2, at.width)
         assertFalse(at.located)
+        assertFalse(at.needsMarkers)
         client.aimCancel(host, payload.port, token)
 
         try {

@@ -17,6 +17,19 @@ root = tk.Tk()
 root.geometry(f"{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0")
 root.title("paste target")
 
+# Fill the window with lines of text, like a document, so the desktop can find the
+# phone's view of the screen by image matching.
+canvas = tk.Canvas(root, bg="white", highlightthickness=0)
+canvas.pack(fill="both", expand=True)
+words = ("bridge paste screen phone camera cutout object window desktop match point "
+         "frame marker image clipboard network pixel corner layout").split()
+y, n = 30, 0
+while y < root.winfo_screenheight():
+    line = " ".join(words[(n * 7 + k * 3) % len(words)] for k in range(14 + n % 5))
+    canvas.create_text(40 + (n % 4) * 25, y, text=line, anchor="w", font=("Helvetica", 14 + n % 3 * 2))
+    y += 34
+    n += 1
+
 
 def on_click(event):
     global last_click

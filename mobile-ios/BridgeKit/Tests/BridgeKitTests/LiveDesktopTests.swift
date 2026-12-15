@@ -44,11 +44,13 @@ final class LiveDesktopTests: XCTestCase {
         // it reports markers: false and pastes at the cursor without a location.
         let aim = try await client.aimStart(host: host, port: payload.port, token: paired.token)
         XCTAssertFalse(aim.markers)
+        XCTAssertNotEqual(aim.matching, true)
         let atPoint = try await client.dropAt(
             host: host, port: payload.port, token: paired.token, png: png, frame: png,
             point: CGPoint(x: 1, y: 1), captureMs: 50)
         XCTAssertEqual(atPoint.width, 2)
         XCTAssertNil(atPoint.located)
+        XCTAssertFalse(atPoint.needsMarkers)
         await client.aimCancel(host: host, port: payload.port, token: paired.token)
 
         do {

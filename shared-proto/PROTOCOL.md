@@ -119,10 +119,15 @@ the spot on the screen).
    Authorization: Bearer <token>
    ```
 
-   The desktop shows four small QR markers in the corners of every monitor and
-   answers `{"markers": true}` once they are on screen (`false` if it has no way to
-   show them; then drops go to the cursor). Markers disappear after 15 seconds, on
-   `POST /v1/aim/cancel`, or at the drop.
+   If the desktop can capture its screens (Windows and Linux/X11 today), it takes a
+   screenshot of every monitor in the background, extracts XFeat image features from
+   them, and answers `{"markers": false, "matching": true}`. Nothing appears on screen.
+
+   Otherwise (macOS for now, or no capture permission) it shows four small QR markers
+   in the corners of every monitor and answers `{"markers": true, "matching": false}`
+   once they are on screen. If it can do neither, both are `false` and drops go to the
+   cursor. Markers disappear after 15 seconds, on `POST /v1/aim/cancel`, or at the drop.
+   Older desktops omit `matching`; treat a missing field as `false`.
 
 2. On paste, the phone sends the cutout together with the current camera frame:
 
@@ -136,14 +141,28 @@ the spot on the screen).
    part "point":  "x,y" — the reticle in frame pixels (optional; default the centre)
    ```
 
-   The desktop finds the markers in the frame, fits a homography from frame to screen,
-   maps the reticle to a screen point, hides the markers, clicks there and pastes. The
-   answer adds where it landed:
+   The desktop matches the frame against each monitor's screenshot (or, when markers
+   are showing, finds the markers in it), fits a homography from frame to screen,
+   maps the reticle to a screen point, hides any markers, clicks there and pastes. The
+   answer adds where it landed; `method` is `"screen"` or `"markers"`:
 
    ```json
    {"result": "pasted", "desktop_ms": 235, "width": 1024, "height": 768,
     "located": {"x": 838, "y": 433, "monitor": 0, "scale": 1.0, "method": "markers", "inliers": 16}}
    ```
+
+   If screenshot matching finds no monitor (for example the camera sees a blank or
+   fast-changing screen), the desktop does not paste. It shows the markers and answers
+   `200` with
+
+   ```json
+   {"result": "need_markers", "desktop_ms": 2810, "width": 1024, "height": 768}
+   ```
+
+   The phone should wait about 350 ms for the markers to appear, then send the same
+   cutout again with a fresh frame. That second drop is located with the markers.
+   A phone that receives `need_markers` twice should stop and tell the user, keeping
+   the cutout.
 
    If fewer than two markers are found, `located` is absent and the cutout is pasted
    at the cursor, as with a plain drop.
