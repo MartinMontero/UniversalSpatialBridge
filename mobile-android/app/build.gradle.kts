@@ -40,6 +40,16 @@ android {
     }
 }
 
+// MediaPipe's dependency tree brings in checker-compat-qual, a jar of null-checking
+// annotations whose POM lists "GPL2 with classpath exception" alongside MIT. Nothing
+// reads those annotations at run time, so keep the jar out of the app entirely rather
+// than ship it.
+configurations.configureEach {
+    if (name.endsWith("RuntimeClasspath")) {
+        exclude(group = "org.checkerframework", module = "checker-compat-qual")
+    }
+}
+
 dependencies {
     val camerax = "1.7.0"
     implementation("androidx.camera:camera-core:$camerax")
