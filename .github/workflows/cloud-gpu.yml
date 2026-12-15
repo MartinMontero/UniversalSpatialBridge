@@ -1,0 +1,39 @@
+name: Cloud GPU
+
+# CPU tests for the cloud GPU workers. For the 3D tier: the UV rasterizer that
+# replaces NVIDIA's in the TRELLIS.2 texture bake, and prepare.py, which builds the
+# shipped TRELLIS.2 tree from the pinned upstream commit and fails if any denied
+# package is still referenced in it.
+
+on:
+  pull_request:
+    paths: ["cloud-gpu/**", "compliance/model-registry.toml", ".github/workflows/cloud-gpu.yml"]
+  push:
+    branches: [main]
+    paths: ["cloud-gpu/**", "compliance/model-registry.toml", ".github/workflows/cloud-gpu.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trellis2:
+    name: TRELLIS.2 texture bake (CPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies (CPU build of torch)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r cloud-gpu/trellis2/requirements-test.txt \
+            --index-url https://download.pytorch.org/whl/cpu \
+            --extra-index-url https://pypi.org/simple
+      - name: Rasterizer and prepare.py tests
+        run: python -m unittest discover -s cloud-gpu/trellis2/tests -v
+      - name: Build the shipped TRELLIS.2 tree from upstream and scan it
+        run: |
+          python cloud-gpu/trellis2/prepare.py --dest "$RUNNER_TEMP/trellis2"
+          python -m compileall -q "$RUNNER_TEMP/trellis2/trellis2" "$RUNNER_TEMP/trellis2/o-voxel/o_voxel"

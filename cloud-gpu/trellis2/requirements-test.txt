@@ -1,0 +1,3 @@
+# What the CPU tests in tests/ need. CI installs the CPU build of torch.
+torch==2.15.0
+numpy==2.5.5

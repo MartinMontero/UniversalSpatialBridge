@@ -25,6 +25,10 @@ allow:
   - Python-2.0
   - PSF-2.0
   - HPND            # Pillow
+  # Apache-2.0 plus the LLVM exception, which only adds permissions (no attribution
+  # needed for compiled object code; GPLv2 compatibility). PyTorch and target-lexicon
+  # use it. Approved by the repo owner on PR 7 (2026-12-15).
+  - Apache-2.0 WITH LLVM-exception
   # Weak, file-level copyleft. Allowed: it only obliges sharing changes to the
   # MPL-licensed files themselves, and it is common in the Rust and Firefox ecosystems.
   # Stronger copyleft (LGPL, GPL, AGPL) stays out.
@@ -35,9 +39,3 @@ ignore-packages:
   # Syft lists them from .github/workflows but cannot read their license; they are
   # MIT-licensed and published by GitHub. Third-party actions are still checked.
   - actions/*
-  # target-lexicon (Apache-2.0 WITH LLVM-exception). Exempted by name, approved by the
-  # repo owner on PR 5 (2026-12-14). It runs only while the desktop app is being built
-  # on Linux (the GTK -sys crates Tauri uses there all need it through system-deps and
-  # cfg-expr) and is not part of the app. There is no replacement. The licence itself is
-  # not on the allow list: any other package under it still fails.
-  - target-lexicon
