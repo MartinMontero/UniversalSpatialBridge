@@ -111,10 +111,9 @@ requirement):
 ## Running the tests
 
 ```sh
-pip install torch numpy pytest
-python -m pytest cloud-gpu/trellis2/tests
+pip install -r cloud-gpu/trellis2/requirements-test.txt
+python -m unittest discover -s cloud-gpu/trellis2/tests
 ```
 
-They are not in CI yet: PyTorch's declared licence includes
-`Apache-2.0 WITH LLVM-exception`, which the licence gate does not allow, so adding
-it as a declared dependency needs the owner's decision first.
+CI runs them, plus a full `prepare.py` build from upstream, in
+`.github/workflows/cloud-gpu.yml`.
