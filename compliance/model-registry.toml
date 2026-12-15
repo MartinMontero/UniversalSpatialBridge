@@ -101,8 +101,8 @@ use = "Tier 4 single-image to 3D"
 license = "MIT (code and weights). CuMesh and FlexGEMM: MIT."
 match = ['^microsoft/trellis', 'github\.com/microsoft/trellis', 'github\.com/jeffreyxiang/(cumesh|flexgemm)']
 conditions = [
-  "Ship it only with nvdiffrast and nvdiffrec removed. The GLB texture bake must use the PyTorch3D or in-repo UV rasterizer replacement tracked in issue #2. The deny entries below make CI fail if either package comes back.",
-  "Don't ship TRELLIS.2's preview renderers (trellis2/renderers/*), which need nvdiffrast and nvdiffrec.",
+  "Ship only the tree built by cloud-gpu/trellis2/prepare.py: nvdiffrast and nvdiffrec removed, and the GLB texture bake uses the in-repo UV rasterizer (cloud-gpu/trellis2/uv_raster.py, issue #2). prepare.py fails if any denied package is still referenced, and the deny entries below make CI fail if either package comes back into this repo.",
+  "Don't ship TRELLIS.2's preview renderers (trellis2/renderers/*), which need nvdiffrast and nvdiffrec. prepare.py deletes them and the modules that import them.",
   "Inherits the DINOv3 conditions (image encoder) and the BiRefNet conditions (background removal).",
 ]
 checked = "2026-12-14: LICENSE MIT at github.com/microsoft/TRELLIS.2@75fbf01. Every nvdiffrast/nvdiffrec call site read: production GLB export uses only UV-space rasterize + interpolate in o-voxel/o_voxel/postprocess.py (to_glb) and trellis2/pipelines/trellis2_texturing.py (postprocess_mesh); everything else is preview rendering and training. TRELLIS.2-4B weights MIT and ungated per HF, read by another Claude session."
@@ -110,7 +110,7 @@ checked = "2026-12-14: LICENSE MIT at github.com/microsoft/TRELLIS.2@75fbf01. Ev
 [[entry]]
 name = "PyTorch3D"
 status = "approved"
-use = "Replacement UV-space rasterizer for TRELLIS.2 texture baking (issue #2)"
+use = "Not used yet. Was the candidate UV-space rasterizer for TRELLIS.2 texture baking; issue #2 went with the in-repo cloud-gpu/trellis2/uv_raster.py instead. Kept approved for a possible server-side preview renderer."
 license = "BSD-3-Clause; bundled third-party code MIT"
 match = ['^facebookresearch/pytorch3d$', 'github\.com/facebookresearch/pytorch3d(\.git)?$']
 checked = "2026-12-14: LICENSE (BSD) and LICENSE-3RD-PARTY (MIT components) at github.com/facebookresearch/pytorch3d@590f163."
