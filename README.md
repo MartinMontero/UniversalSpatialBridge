@@ -326,8 +326,9 @@ How each check works in detail, and how to run them on your own computer, is in
   description of the interaction design rather than as code: every part of it is being
   replaced.
 - [`docs/first-loop.md`](docs/first-loop.md): the decisions and trade-offs behind the
-  first phone-to-desktop version. It predates the Android app, so its remarks on
-  Android are out of date; this README is current.
+  first phone-to-desktop version. It was written before the Android app; its Android
+  and licence-gate notes have since been brought up to date, but this README is the
+  current overview.
 
 ## Licence
 
