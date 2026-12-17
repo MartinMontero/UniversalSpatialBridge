@@ -92,9 +92,9 @@ each crate's declared SPDX licence for every target platform, and Grant checks t
 SBOM against the same `grant.yaml`. The allow list is unchanged.
 
 `target-lexicon` (Apache-2.0 WITH LLVM-exception) was at first let through by name, as a
-one-package exception. That exception is gone: on PR 7 (2026-12-15) Martin approved
+one-package exception. That exception is gone: on 2026-12-15 Martin approved
 "Apache-2.0 WITH LLVM-exception" as an allowed licence in both Grant and dependency
-review, because PyTorch uses it too, so target-lexicon now passes like any other
+review (added in PR 8), because PyTorch uses it too, so target-lexicon now passes like any other
 package. It is a build-time dependency of the GTK `-sys` crates that Tauri uses on Linux (via
 `system-deps` -> `cfg-expr`), runs only during the build, and is not linked into the
 app. There is no drop-in replacement: every gtk-rs `-sys` crate pins `system-deps` 7,
