@@ -37,9 +37,11 @@ without any paid service, and what it defers.
 **Phone platform: iPhone first, free provisioning.** Apple's foreground-mask cutout is
 built into iOS 17, costs nothing, and adds nothing to the licence gate. A free Apple ID
 can install the app on your own phone from Xcode; the price is a 7-day expiry, a Mac in
-the loop, and no TestFlight. Android's equivalent (ML Kit Subject Segmentation) is
-closed-source under Google's terms and still beta, so it needs either a licence-policy
-exception or an open segmentation model instead; that is a separate decision.
+the loop, and no TestFlight. Android is now built too. Google's ML Kit Subject
+Segmentation was not used, because it is closed-source under Google's terms and still in
+beta. The Android app uses MediaPipe's Interactive Segmenter with the Magic Touch model
+instead; both are Apache-2.0, which the licence gate already allows, and Martin approved
+the model on PR 5 (2026-12-14).
 
 **Transport: HTTPS with a pinned self-signed certificate, not yet mutual TLS or QUIC.**
 One request per cutout over HTTP/1.1 is enough for a single PNG on a LAN, and it works
@@ -89,9 +91,11 @@ Syft reads `Cargo.lock`, which carries no licence data, so all ~500 Rust crates 
 each crate's declared SPDX licence for every target platform, and Grant checks that
 SBOM against the same `grant.yaml`. The allow list is unchanged.
 
-`target-lexicon` (Apache-2.0 WITH LLVM-exception) is exempted by name in both Grant and
-dependency review (Martin approved, 2026-12-14); its licence stays off the allow list. It is a
-build-time dependency of the GTK `-sys` crates that Tauri uses on Linux (via
+`target-lexicon` (Apache-2.0 WITH LLVM-exception) was at first let through by name, as a
+one-package exception. That exception is gone: on PR 7 (2026-12-15) Martin approved
+"Apache-2.0 WITH LLVM-exception" as an allowed licence in both Grant and dependency
+review, because PyTorch uses it too, so target-lexicon now passes like any other
+package. It is a build-time dependency of the GTK `-sys` crates that Tauri uses on Linux (via
 `system-deps` -> `cfg-expr`), runs only during the build, and is not linked into the
 app. There is no drop-in replacement: every gtk-rs `-sys` crate pins `system-deps` 7,
 which always enables it.
