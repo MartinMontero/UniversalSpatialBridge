@@ -74,7 +74,11 @@ final class AppModel: ObservableObject {
                 lastError = error
             }
         }
-        status = "Could not reach \(payload.name). Check both are on the same Wi-Fi. (\(lastError?.localizedDescription ?? ""))"
+        if let e = lastError as? URLError, e.code == .timedOut {
+            status = "Could not reach \(payload.name). Either Windows Firewall is blocking the desktop app (its window shows a button to fix that), or this Wi-Fi stops devices talking to each other, as hotel, hostel, café and guest networks usually do. If so, turn on this phone's hotspot, connect the computer to it, and press New code on the computer."
+        } else {
+            status = "Could not reach \(payload.name). Check both are on the same Wi-Fi. (\(lastError?.localizedDescription ?? ""))"
+        }
     }
 
     func forget() {

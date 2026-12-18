@@ -2,6 +2,7 @@
 //! pairing QR code, the paired phones and recent drops. The bridge keeps running in
 //! the tray when the window is closed.
 
+mod netcheck;
 mod overlay;
 
 use std::sync::Arc;
@@ -44,7 +45,7 @@ struct Qr {
 const PLATFORM_NOTE: &str = if cfg!(target_os = "macos") {
     "macOS: allow this app under System Settings > Privacy & Security > Accessibility so it can press Cmd+V for you. Without it, cutouts still land on the clipboard."
 } else if cfg!(target_os = "windows") {
-    "Windows: allow the app through the firewall on private networks when asked, or the phone cannot reach it."
+    "Windows: when Windows asks whether to let this app through the firewall, choose Allow. If that was missed, a button appears above to fix it."
 } else {
     "Linux: auto-paste works on X11. On Wayland, cutouts land on the clipboard and you press Ctrl+V."
 };
@@ -92,6 +93,24 @@ fn forget_devices(state: State<'_, AppState>) -> Result<(), String> {
     state.bridge.forget_all_devices().map_err(|e| e.to_string())
 }
 
+/// What might stop a phone reaching this computer (Windows only; `None` elsewhere).
+#[tauri::command]
+async fn network_check() -> Option<netcheck::NetworkCheck> {
+    tauri::async_runtime::spawn_blocking(netcheck::check)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Lets the app through Windows Firewall on the current network, after Windows'
+/// administrator prompt.
+#[tauri::command]
+async fn allow_firewall() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(netcheck::allow_through_firewall)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -111,7 +130,9 @@ pub fn run() {
             status,
             new_pairing_qr,
             set_auto_paste,
-            forget_devices
+            forget_devices,
+            network_check,
+            allow_firewall
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;

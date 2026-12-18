@@ -165,9 +165,14 @@ The full technical specification of the messages between phone and desktop is in
 
 ### What each computer asks you to allow
 
-- **Windows:** allow the app through Windows Firewall on **private networks** when
-  asked. The Wi-Fi must be set as a private network in Windows, or the phone cannot
-  reach the computer.
+- **Windows:** when Windows asks whether to let the app through Windows Firewall,
+  choose Allow. If that prompt was dismissed, Windows silently blocks the app and the
+  phone's pairing times out; the desktop window then shows an **Allow through
+  firewall** button that fixes it after one administrator prompt.
+- **Public or guest Wi-Fi** (hotels, hostels, cafés) usually stops devices on it from
+  reaching each other, whatever the computer allows. The desktop window says so when
+  Windows marks the network as public. The fix is to turn on the phone's hotspot,
+  connect the computer to it, and press New code.
 - **Mac:** the first automatic paste asks for Accessibility access (System Settings >
   Privacy & Security > Accessibility), which lets the app press Cmd+V for you. Without
   it the cutout still lands on the clipboard and you press Cmd+V yourself. Rebuilding

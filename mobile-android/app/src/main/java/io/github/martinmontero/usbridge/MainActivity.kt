@@ -234,10 +234,7 @@ class MainActivity : ComponentActivity() {
                     if (e is BridgeClient.HttpError) break
                 }
             }
-            setStatus(
-                "Could not pair: ${lastError?.message ?: "no address answered"}. " +
-                    "Check the phone is on the same Wi-Fi as the computer, then show a new code.",
-            )
+            setStatus(PairingHelp.message(payload.name, lastError))
             Thread.sleep(2500)
             scanning = true
         }
