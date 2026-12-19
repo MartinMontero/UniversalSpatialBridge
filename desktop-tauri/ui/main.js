@@ -43,6 +43,21 @@ async function newCode() {
   expiresAt = Date.now() + qr.expires_in_secs * 1000;
 }
 
+// Tells the user, before they scan, about the two things that silently stop a phone
+// reaching this computer: Windows Firewall blocking the app, and a public network.
+async function checkNetwork() {
+  const n = await invoke("network_check").catch(() => null);
+  const box = $("net");
+  box.hidden = !n || (!n.firewall_blocked && n.category !== "Public");
+  if (box.hidden) return;
+  const where = n.network ? `this network (${n.network})` : "this network";
+  $("allow-fw").hidden = !n.firewall_blocked;
+  $("net-text").textContent = n.firewall_blocked
+    ? `Windows Firewall is blocking the phone on ${where}, so pairing will time out. Press the button and accept Windows' prompt.`
+    : `You are on a public network (${n.network || "unnamed"}). Hotel, hostel, café and guest Wi-Fi usually stop devices reaching each other. ` +
+      "If the phone times out, turn on the phone's hotspot, connect this computer to it, and press New code.";
+}
+
 function tick() {
   const left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
   $("countdown").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -59,7 +74,21 @@ function addDrop(ev) {
   setList($("drops"), drops, "Nothing received yet");
 }
 
-$("newcode").addEventListener("click", newCode);
+$("newcode").addEventListener("click", () => {
+  newCode();
+  checkNetwork();
+});
+$("allow-fw").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  try {
+    await invoke("allow_firewall");
+  } catch (err) {
+    $("net-text").textContent = String(err);
+  } finally {
+    e.target.disabled = false;
+  }
+  await checkNetwork();
+});
 $("forget").addEventListener("click", async () => {
   await invoke("forget_devices");
   await refreshStatus();
@@ -78,4 +107,5 @@ listen("settings-changed", refreshStatus);
 
 refreshStatus();
 newCode();
+checkNetwork();
 setInterval(tick, 1000);

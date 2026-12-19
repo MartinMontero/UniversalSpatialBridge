@@ -217,18 +217,115 @@ impl Bridge {
     }
 }
 
-/// Non-loopback IPv4 addresses, private ranges first.
+/// IPv4 addresses a phone on the same network can try, best first.
+///
+/// The address of the interface that carries the default route comes first: that is
+/// almost always the Wi-Fi or Ethernet the phone shares. Virtual adapters (WSL,
+/// Hyper-V, Docker, VirtualBox, VMware) are left out: a phone can never reach them, and
+/// each one it tries costs it a connection timeout before it reaches the real address.
 pub fn lan_ipv4_addresses() -> Vec<String> {
-    let mut addrs: Vec<Ipv4Addr> = if_addrs::get_if_addrs()
+    let ifaces = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .filter(|i| !i.is_loopback())
         .filter_map(|i| match i.ip() {
-            IpAddr::V4(v4) if !v4.is_link_local() => Some(v4),
+            IpAddr::V4(v4) => Some((i.name, v4)),
             _ => None,
         })
         .collect();
-    addrs.sort_by_key(|a| (!a.is_private(), *a));
+    order_addresses(ifaces, default_route_ipv4())
+}
+
+/// The local address the OS would use to reach the internet. Connecting a UDP socket
+/// only picks a route: no packet is sent, and it works offline as long as there is a
+/// default route (a phone hotspot without data still has one).
+fn default_route_ipv4() -> Option<Ipv4Addr> {
+    let sock = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    sock.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match sock.local_addr().ok()?.ip() {
+        IpAddr::V4(v4) if !v4.is_unspecified() && !v4.is_loopback() => Some(v4),
+        _ => None,
+    }
+}
+
+/// Adapter names, lower-cased, that belong to virtual machines and containers.
+const VIRTUAL_ADAPTER_MARKERS: &[&str] = &[
+    "vethernet",
+    "wsl",
+    "hyper-v",
+    "virtualbox",
+    "vbox",
+    "vmware",
+    "vmnet",
+    "docker",
+    "veth",
+    "virbr",
+    "br-",
+];
+
+fn is_virtual_adapter(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    VIRTUAL_ADAPTER_MARKERS.iter().any(|m| name.contains(m))
+}
+
+fn order_addresses(ifaces: Vec<(String, Ipv4Addr)>, primary: Option<Ipv4Addr>) -> Vec<String> {
+    let mut addrs: Vec<Ipv4Addr> = ifaces
+        .into_iter()
+        .filter(|(name, ip)| {
+            !ip.is_loopback() && !ip.is_link_local() && (Some(*ip) == primary || !is_virtual_adapter(name))
+        })
+        .map(|(_, ip)| ip)
+        .collect();
+    addrs.sort_by_key(|a| (Some(*a) != primary, !a.is_private(), *a));
     addrs.dedup();
     addrs.into_iter().map(|a| a.to_string()).collect()
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    fn ip(s: &str) -> Ipv4Addr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn drops_wsl_and_puts_default_route_first() {
+        // NobleSteed on a home network: the WSL adapter sorted first and cost the phone
+        // a 3 s timeout before it tried the real Wi-Fi address.
+        let ifaces = vec![
+            ("vEthernet (WSL (Hyper-V firewall))".to_string(), ip("172.30.224.1")),
+            ("Wi-Fi".to_string(), ip("192.168.0.56")),
+            ("Local Area Connection* 10".to_string(), ip("169.254.38.141")),
+        ];
+        assert_eq!(order_addresses(ifaces, Some(ip("192.168.0.56"))), vec!["192.168.0.56"]);
+    }
+
+    #[test]
+    fn default_route_first_even_when_it_sorts_later() {
+        let ifaces = vec![
+            ("Ethernet 2".to_string(), ip("10.0.0.7")),
+            ("Wi-Fi".to_string(), ip("192.168.1.20")),
+        ];
+        assert_eq!(
+            order_addresses(ifaces, Some(ip("192.168.1.20"))),
+            vec!["192.168.1.20", "10.0.0.7"]
+        );
+    }
+
+    #[test]
+    fn without_a_default_route_private_addresses_come_first() {
+        let ifaces = vec![
+            ("tailscale0".to_string(), ip("100.64.1.2")),
+            ("wlan0".to_string(), ip("192.168.43.5")),
+            ("docker0".to_string(), ip("172.17.0.1")),
+        ];
+        assert_eq!(order_addresses(ifaces, None), vec!["192.168.43.5", "100.64.1.2"]);
+    }
+
+    #[test]
+    fn keeps_a_virtual_adapter_that_carries_the_default_route() {
+        let ifaces = vec![("vEthernet (External Switch)".to_string(), ip("192.168.0.9"))];
+        assert_eq!(order_addresses(ifaces, Some(ip("192.168.0.9"))), vec!["192.168.0.9"]);
+    }
 }
